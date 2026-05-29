@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <xs:attributeGroup name="nodeAttributes">
+    <xs:attribute name="id" type="xs:string" use="required"/>
+    <xs:attribute name="label" type="xs:string" use="required"/>
+    <xs:attribute name="x" type="xs:integer" use="required"/>
+    <xs:attribute name="y" type="xs:integer" use="required"/>
+    <xs:attribute name="w" type="xs:integer" use="required"/>
+    <xs:attribute name="h" type="xs:integer" use="required"/>
+  </xs:attributeGroup>
+
+  <xs:complexType name="NodeType">
+    <xs:sequence>
+      <xs:element name="Description" type="xs:string" minOccurs="0"/>
+      <xs:element name="Action" type="xs:string" minOccurs="0"/>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="Node" type="NodeType"/>
+        <xs:element name="Process" type="NodeType"/>
+        <xs:element name="State" type="NodeType"/>
+        <xs:element name="Port" type="NodeType"/>
+        <xs:element name="Register" type="NodeType"/>
+        <xs:element name="Text" type="NodeType"/>
+        <xs:element name="SvgNode" type="NodeType"/>
+        <xs:element name="Transition" type="TransitionType"/>
+        <xs:element name="Connection" type="ConnectionType"/>
+      </xs:choice>
+    </xs:sequence>
+    <xs:attributeGroup ref="nodeAttributes"/>
+    <xs:attribute name="initial" type="xs:string"/> <xs:attribute name="init_action" type="xs:string"/> <xs:attribute name="direction" type="xs:string"/> <xs:attribute name="class" type="xs:string"/> <xs:attribute name="value" type="xs:string"/> <xs:attribute name="filename" type="xs:string"/> </xs:complexType>
+
+  <xs:complexType name="TransitionType">
+    <xs:attribute name="start_id" type="xs:string" use="required"/>
+    <xs:attribute name="end_id" type="xs:string" use="required"/>
+    <xs:attribute name="label" type="xs:string"/>
+    <xs:attribute name="condition" type="xs:string"/>
+    <xs:attribute name="action" type="xs:string"/>
+    <xs:attribute name="x" type="xs:integer"/>
+    <xs:attribute name="y" type="xs:integer"/>
+  </xs:complexType>
+
+  <xs:complexType name="ConnectionType">
+    <xs:attribute name="start_id" type="xs:string" use="required"/>
+    <xs:attribute name="end_id" type="xs:string" use="required"/>
+  </xs:complexType>
+
+  <xs:element name="EdiDiagram">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Node" type="NodeType"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>
