@@ -13,8 +13,8 @@ from PyQt6.QtGui import (QPainter, QColor, QPen, QBrush, QAction, QPainterPath, 
 from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice
 from PyQt6.QtSvg import QSvgRenderer
 from airium import Airium
-import EdiCoder
 import edi_license
+import importlib.util  # <--- ADD THIS FOR DYNAMIC CODER LOADING
 
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bouding box position
@@ -32,7 +32,7 @@ import edi_license
 #TODO Change color and thickness of any block/connection/etc.
 
 
-VERSION = 0.6
+VERSION = 0.7
 HANDLE_SIZE = 6.0
 EXPIRATION_DATE = datetime.date(2026,12,31) # Defines expiration date, to disable Saving after that time
 show_calculator = False 
@@ -1954,13 +1954,55 @@ class MainWindow(QMainWindow):
             # Restore a reasonable size if it was collapsed
             self.splitter.setSizes([800, 200])
 
+    def code_gen_old(self):
+        self.file_save()
+        generator = EdiCoderRTOS.CodeGenerator()
+        local_path = os.path.dirname(self.path)
+        generator.generate(self.path, "src_generated")
+        self.status_bar.showMessage(f"Code Generation completed. Check 'src_generated' folder in {local_path}")
+
     def code_gen(self):
         self.file_save()
-        generator = EdiCoder.CodeGenerator()
-        local_path = os.path.dirname(self.path)
-        name =  local_path + "/" + self.canvas.root_container.label + ".c"
-        generator.generate(self.path, name)
-        self.status_bar.showMessage(f"Code Generation completed: {name}")
+        
+        # 1. Establish the default coder backup choice
+        coder_file = "EdiCoder.py"
+        
+        # 2. Scan diagram root attributes for a custom coder definition
+        for attr in self.canvas.root_container.attributes:
+            if attr.name.lower() == "coder":
+                if attr.value.strip():
+                    coder_file = attr.value.strip()
+                break
+
+        # 3. Resolve file location path safely (check diagram directory, then app directory)
+        local_path = os.path.dirname(self.path) if self.path else ""
+        coder_path = os.path.join(local_path, coder_file) if local_path and os.path.exists(os.path.join(local_path, coder_file)) else coder_file
+
+        if not os.path.exists(coder_path):
+            if os.path.exists(coder_file):
+                coder_path = coder_file
+            else:
+                QMessageBox.critical(self, "Code Generation Error", 
+                                     f"The specified coder script '{coder_file}' could not be located.")
+                return
+
+        # 4. Dynamically load and execute the target compiler script
+        try:
+            # Create a module spec from file location context path structures
+            spec = importlib.util.spec_from_file_location("dynamic_coder_module", coder_path)
+            custom_coder = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(custom_coder)
+            
+            # Check if the module exposes the standard CodeGenerator pipeline interface
+            if hasattr(custom_coder, 'CodeGenerator'):
+                generator = custom_coder.CodeGenerator()
+                generator.generate(self.path, "src_generated")
+                self.status_bar.showMessage(f"Code Generation completed using '{coder_file}'. Check 'src_generated' folder.")
+            else:
+                QMessageBox.critical(self, "Compiler Execution Error", 
+                                     f"The file '{coder_file}' does not contain a valid 'CodeGenerator' class implementation.")
+        except Exception as e:
+            QMessageBox.critical(self, "Dynamic Compilation Failure", f"An error occurred while executing the coder: {e}")
 
     def add_connection(self):
         self.canvas.connection_mode = True

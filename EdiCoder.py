@@ -1,7 +1,11 @@
+import os
 import xml.etree.ElementTree as ET
 import re
 import sys
 from datetime import datetime
+
+#----- ISSUES
+#TODO Wires are created as doubles. They shall be the destination port type
 
 def sanitize_name(name):
     """Converts a label into a valid C identifier (e.g., 'My State 1' -> 'My_State_1')."""
@@ -31,7 +35,7 @@ class CodeGenerator:
         f.write("#include <string.h>\n")
         for attrib in root_node.findall("Attribute"):
             if attrib.get("name").startswith("#"):
-                f.write(f"#include \"{attrib.get('value')}\"\n")
+                f.write(f"{attrib.get('name')} {attrib.get('value')}\n")
 
         f.write("\n#define TIME_QUANTA 10\n\n")
 
@@ -59,14 +63,20 @@ class CodeGenerator:
             impl_txt = self.process_node_func(child_proc)
             self.process_implementations.append("\n".join(impl_txt))
 
-    def generate(self, xml_file, output_file):
+    def generate(self, xml_file, output_dir="."):
+
+        if not os.path.exists(output_dir):
+            os.makedirs(output_dir)
+
         tree = ET.parse(xml_file)
         root_node = tree.getroot().find("Node")
         
         if root_node is None:
             print("Error: Could not find Root Node in XML.")
             return
-        
+
+        output_file = root_node.get("label", "output") + ".c"
+
         # Reset generation containers to avoid data leaks across multi-saves
         self.prototypes.clear()
         self.enums.clear()
@@ -111,7 +121,8 @@ class CodeGenerator:
             root_node_label = root_node.get("label", "Root")
             f.write(f"/* --- Main Program : {root_node_label} --- */\n")
             #f.write("int main(void) {\n")
-            f.write("int {root_node_label}(void) {\n")
+            f.write(f"int {root_node_label}(void) \n")
+            f.write("{\n")
             f.write("    // Initialization logic\n\n")
             f.write("    while(1) {\n")
             
@@ -275,7 +286,7 @@ class CodeGenerator:
             if p.get("direction") == "OUT" and p.get("id") in self.wire_vars:
                 wire_var = self.wire_vars[p.get("id")]
                 p_label = sanitize_name(p.get("label"))
-                body.append(f"    {wire_varl} = {p_labe}; // Update local input variable from routing network")
+                body.append(f"    {wire_var} = {p_label}; // Update local input variable from routing network")
 
         return body
 
@@ -286,4 +297,4 @@ if __name__ == "__main__":
         input_xml = sys.argv[1]
     else:
         input_xml = "diagram.xdi"
-    generator.generate(input_xml, "main.c")
+    generator.generate(input_xml)

@@ -4,7 +4,8 @@
     <Description>Default description</Description>
     <Attribute name="Coder" value="EdiCoder.py"/>
     <Attribute name="Author" value="J.Aubert"/>
-    <Attribute name="#include" value="MyLibrary.h"/>
+    <Attribute name="#include" value="&quot;MyLibrary.h&quot;"/>
+    <Attribute name="#define" value="MYCONST 11"/>
     <Process id="d076ff10-064b-41dc-a4ae-a06e1e51f57a" label="A" x="178" y="131" w="229" h="271">
       <Description>Default description</Description>
       <Attribute name="code" value="Yes"/>
