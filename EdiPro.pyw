@@ -23,7 +23,8 @@ import edi_license
 #TODO Copy as image does not crop properly the image when zoon is not 1.0
 #TODO Library does not load correctly
 #TODO Accents al camp description fa petar
-#TODO Si no trobA EL CODER.PY peta. Hauria de indicar que cal copiar el coder a la carpeta on es troba el diagrama
+#TODO Si no troba EL CODER.PY peta. Hauria de indicar que cal copiar el coder a la carpeta on es troba el diagrama
+#TODO Crash when cut a state with transitions, because the transition is not deleted, and then when you try to edit the transition properties it crashes because the state does not exist anymore. Possible solution: when deleting a node, also delete all transitions and connections related to that node (i.e. where start_id or end_id matches the node id)
 
 #------ NEW FEATURES
 #TODO Diagram tree shown in left, similar to CATIA (overlayed) or MindMap view of tree structure, with TAB key

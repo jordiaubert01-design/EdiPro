@@ -1,0 +1,110 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="22413ef3-a90f-4b8e-89e3-5517762e9093" label="Root" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Process id="d0f4e782-4a19-467f-97e7-153df919f4f1" label="Sin" x="205" y="122" w="120" h="80">
+      <Description>Default description</Description>
+      <Action/>
+      <State id="c72b3793-02c6-4c86-8088-dbd026ad18b5" label="Main" x="241" y="238" w="180" h="100" initial="1" init_action="x=0">
+        <Description>Default description</Description>
+        <Action>Output = sin(x)
+x++</Action>
+      </State>
+      <Port id="e2d2227d-904a-4403-81e3-50d33bd56661" label="Output" x="564" y="275" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Register id="99b87386-9728-48de-a164-3fa4583fae09" label="x" x="311" y="438" w="40" h="15" class="int_32" value="0">
+        <Description>Default description</Description>
+      </Register>
+    </Process>
+    <Process id="27efe743-1e33-4794-8960-725f72dd83d7" label="LED_Blink" x="217" y="291" w="120" h="80">
+      <Description>Default description</Description>
+      <Action/>
+      <State id="4ed0fb93-61fa-4c5a-a7ee-feffb4bdadaf" label="ON" x="301" y="215" w="382" h="403" initial="1" init_action="">
+        <Description>LED is ON</Description>
+        <Action>LED = 1</Action>
+        <State id="0bc3fe67-ed27-4326-9ae5-8d222277709f" label="State_0" x="241" y="201" w="180" h="100" initial="1" init_action="">
+          <Description>Default description</Description>
+          <Action>LED = 1</Action>
+        </State>
+        <State id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" label="State_1" x="439" y="406" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action>LED = 0</Action>
+        </State>
+        <Transition start_id="0bc3fe67-ed27-4326-9ae5-8d222277709f" end_id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" label="tr1" condition="condition" action="action()" x="100" y="100"/>
+        <Transition start_id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" end_id="0bc3fe67-ed27-4326-9ae5-8d222277709f" label="tr1" condition="condition" action="action()" x="100" y="100"/>
+      </State>
+      <State id="b074cbab-e8c8-4322-8fac-b57ef949d806" label="OFF" x="806" y="393" w="180" h="100" initial="0" init_action="">
+        <Description>LED is Off</Description>
+        <Action>LED = 0</Action>
+      </State>
+      <Port id="e18a87aa-11ff-4d8c-a924-ebb1f79aa7b6" label="LED" x="927" y="172" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="6f0b3a30-c0ef-44e2-b29b-8070f91fd4cd" label="Status" x="154" y="200" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Transition start_id="4ed0fb93-61fa-4c5a-a7ee-feffb4bdadaf" end_id="b074cbab-e8c8-4322-8fac-b57ef949d806" label="tr1" condition="condition" action="action()" x="100" y="100"/>
+      <Transition start_id="b074cbab-e8c8-4322-8fac-b57ef949d806" end_id="4ed0fb93-61fa-4c5a-a7ee-feffb4bdadaf" label="tr1" condition="condition" action="action()" x="100" y="100"/>
+    </Process>
+    <Process id="14ec40d9-fca2-4538-920f-100fc807f49d" label="Proc_2" x="225" y="464" w="120" h="80">
+      <Description>Default description</Description>
+      <Action/>
+      <Process id="93e709b6-5e07-48d8-b1e1-3af1d05cef18" label="Proc_2" x="178" y="178" w="120" h="80">
+        <Description>Default description</Description>
+        <Action/>
+        <Port id="71545e2a-bb5b-4352-a48e-71fc12f7fdc7" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="Port" value="0">
+          <Description>Default description</Description>
+        </Port>
+        <Port id="195997d3-f220-4f3b-a312-f77910dd57c6" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="Port" value="0">
+          <Description>Default description</Description>
+        </Port>
+      </Process>
+      <Port id="d586aa10-80cf-4f55-9569-ad1d6425026e" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="9763368b-8411-4981-83a9-04da7752a711" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
+    <Process id="e6c6fecd-070c-4e6d-8eff-ffbc2a8cce3a" label="MP3_Core" x="471" y="130" w="290" h="154">
+      <Description>Main playback controller and interface handler.</Description>
+      <Action/>
+      <State id="deafadb5-e362-42d2-8fc6-dd11a332a9a4" label="IDLE" x="192" y="201" w="203" h="120" initial="1" init_action="">
+        <Description>Waiting for user interaction</Description>
+        <Action>Display_Out = &quot;Ready&quot;;
+mp3_halt();</Action>
+      </State>
+      <State id="5eb4db9b-073c-4a80-ab86-2b9cc5329b38" label="PLAYING" x="560" y="246" w="249" h="109" initial="0" init_action="">
+        <Description>Reproducing current audio track</Description>
+        <Action>Display_Out = get_track_name();
+mp3_play();</Action>
+      </State>
+      <State id="967ab0b6-aa1f-4ce8-b39b-2b6ec9332e3d" label="PAUSED" x="439" y="518" w="212" h="119" initial="0" init_action="">
+        <Description>Reproduction suspended</Description>
+        <Action>Display_Out = &quot;Paused&quot;;
+mp3_pause();</Action>
+      </State>
+      <Port id="e97f3ab2-96e6-4a1e-80a7-cafee515032b" label="Play_Btn" x="50" y="100" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Physical play button input</Description>
+      </Port>
+      <Port id="ecb3089f-82b6-4233-9157-f365148a6944" label="Pause_Btn" x="50" y="130" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Physical pause button input</Description>
+      </Port>
+      <Port id="a3b70341-6c06-4791-b61d-74fe3c0efd49" label="Stop_Btn" x="50" y="160" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Physical stop button input</Description>
+      </Port>
+      <Port id="d4c06098-7686-40ab-90ea-38862706e896" label="Next_Btn" x="50" y="190" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Physical next track button input</Description>
+      </Port>
+      <Port id="625509cc-6767-4af3-b6da-2a8f5b2f1c12" label="Display_Out" x="898" y="168" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Text output for song information</Description>
+      </Port>
+      <Transition start_id="deafadb5-e362-42d2-8fc6-dd11a332a9a4" end_id="5eb4db9b-073c-4a80-ab86-2b9cc5329b38" label="tr_start" condition="Play_Btn == 1" action="mp3_init();" x="466" y="102"/>
+      <Transition start_id="5eb4db9b-073c-4a80-ab86-2b9cc5329b38" end_id="967ab0b6-aa1f-4ce8-b39b-2b6ec9332e3d" label="tr_pause" condition="Pause_Btn == 1" action="" x="828" y="449"/>
+      <Transition start_id="967ab0b6-aa1f-4ce8-b39b-2b6ec9332e3d" end_id="5eb4db9b-073c-4a80-ab86-2b9cc5329b38" label="tr_resume" condition="Play_Btn == 1" action="" x="486" y="439"/>
+      <Transition start_id="5eb4db9b-073c-4a80-ab86-2b9cc5329b38" end_id="deafadb5-e362-42d2-8fc6-dd11a332a9a4" label="tr_stop" condition="Stop_Btn == 1" action="" x="363" y="370"/>
+      <Transition start_id="5eb4db9b-073c-4a80-ab86-2b9cc5329b38" end_id="5eb4db9b-073c-4a80-ab86-2b9cc5329b38" label="tr_next" condition="Next_Btn == 1" action="next_track();" x="708" y="113"/>
+    </Process>
+  </Node>
+</EdiDiagram>
