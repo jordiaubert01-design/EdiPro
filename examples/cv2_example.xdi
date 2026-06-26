@@ -1,0 +1,42 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="fdfeb144-3d40-4943-b628-d7a486b3b466" label="Root" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Process id="e292ed7f-38f8-425b-906d-2cabefdfe151" label="webcamRead" x="134" y="340" w="305" h="343">
+      <Description>Default description</Description>
+      <Port id="5f0153a2-38a1-43da-8a8e-4f9a69c9680d" label="frame" x="601" y="428" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <State id="db4c7fde-28b1-4266-b007-622deac10227" label="State_2" x="278" y="384" w="180" h="100" initial="1" init_action="vc = cv2.VideoCapture(0) ">
+        <Description>Default description</Description>
+        <Action>rval,frame = vc.read()
+</Action>
+      </State>
+    </Process>
+    <Process id="043b9ff7-9ab3-4ad5-b414-bf697f1796c1" label="Sharpen" x="547" y="344" w="243" h="343">
+      <Description>Default description</Description>
+      <Port id="c9c695c5-6a89-484d-a75b-ea97f08f294a" label="input_image" x="197" y="323" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="814d3332-4ad9-4a6d-9031-c350f4c94f22" label="output_image" x="597" y="324" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <State id="2cf05ea2-c549-480b-a862-fbb20244c5a7" label="State_2" x="347" y="498" w="180" h="100" initial="1" init_action="">
+        <Description>Default description</Description>
+        <Action>output_image = cv2.GaussianBlur(image, (5, 5), 0)</Action>
+      </State>
+    </Process>
+    <Process id="66ec3b54-d97e-45e4-a19a-c2ebb863e3f2" label="showImage" x="909" y="349" w="286" h="342">
+      <Description>Default description</Description>
+      <Port id="319391e0-6fe2-4d3a-b126-d41121d60bea" label="img" x="195" y="334" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <State id="a36d3aac-c6b7-4b44-b4f7-b4b3bc123f05" label="State_2" x="287" y="300" w="180" h="100" initial="1" init_action="">
+        <Description>Default description</Description>
+        <Action>cv.imshow('img',img) </Action>
+      </State>
+    </Process>
+    <Connection start_id="5f0153a2-38a1-43da-8a8e-4f9a69c9680d" end_id="c9c695c5-6a89-484d-a75b-ea97f08f294a"/>
+    <Connection start_id="814d3332-4ad9-4a6d-9031-c350f4c94f22" end_id="319391e0-6fe2-4d3a-b126-d41121d60bea"/>
+  </Node>
+</EdiDiagram>

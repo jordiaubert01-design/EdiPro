@@ -1,0 +1,60 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="f365a7d0-d45d-4574-9959-465bf1afe39d" label="FTA" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Attribute name="Coder" value="PyCoder.py"/>
+    <Attribute name="Author" value="IDJA01"/>
+    <Process id="9dcc6ac5-4e7f-41ab-ad4c-c53311e952bc" label="AND" x="273" y="199" w="158" h="201">
+      <Description>Default description</Description>
+      <Action>Output1 = Input1 &amp;&amp; Input2</Action>
+      <Port id="135e70bc-91e4-46be-b2ad-a85188db7eec" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="f5f97f3f-a5d2-4afc-a2a2-5870e33071af" label="Output1" x="540" y="197" w="30" h="15" direction="OUT" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="7c41831a-5653-4803-b0fc-d7d8cbb9841d" label="Input2" x="107" y="205" w="30" h="15" direction="IN" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <SvgNode id="63e6cd96-21d0-45c6-a571-3f7968249cd8" label="SVG Node" x="211" y="134" w="100" h="50" filename="svg\AND_ANSI.svg">
+        <Description>Default description</Description>
+      </SvgNode>
+    </Process>
+    <Process id="b237c4d5-04e8-415c-ad21-3e7d01564d88" label="OR" x="566" y="399" w="141" h="166">
+      <Description>Default description</Description>
+      <Action>Output1 = Input1 || Input2;
+
+printf(&quot;out = %d\n&quot;, Output1);
+</Action>
+      <Port id="0f5407fc-b446-45ce-8006-0be8d63672b9" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="27878aa7-709c-4827-8de0-c6afa1a63a80" label="Output1" x="528" y="209" w="30" h="15" direction="OUT" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="215d54fa-52b3-4e0d-9c97-2cc65f25e99c" label="Input2" x="123" y="215" w="30" h="15" direction="IN" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <SvgNode id="9d877a25-7fc8-4a31-be2c-982dde157159" label="SVG Node" x="207" y="131" w="100" h="50" filename="svg\OR_ANSI.svg">
+        <Description>Default description</Description>
+      </SvgNode>
+    </Process>
+    <Port id="c2511cd0-3ec5-4d89-8548-6b20077d7dc7" label="IN1" x="107" y="154" w="30" h="15" direction="IN" class="bool" value="0">
+      <Description>Default description</Description>
+    </Port>
+    <Port id="721187c8-1ae5-4077-92c7-1e58057dfbe9" label="IN2" x="112" y="373" w="30" h="15" direction="IN" class="bool" value="0">
+      <Description>Default description</Description>
+    </Port>
+    <Port id="2f94589b-9abb-40fd-9caf-13550efed529" label="IN3" x="278" y="586" w="30" h="15" direction="IN" class="bool" value="1">
+      <Description>Default description</Description>
+    </Port>
+    <Port id="19eeccda-baa5-48a7-991c-b211f67e8220" label="Output5" x="911" y="454" w="30" h="15" direction="OUT" class="int" value="0">
+      <Description>Default description</Description>
+    </Port>
+    <Connection start_id="c2511cd0-3ec5-4d89-8548-6b20077d7dc7" end_id="135e70bc-91e4-46be-b2ad-a85188db7eec"/>
+    <Connection start_id="721187c8-1ae5-4077-92c7-1e58057dfbe9" end_id="7c41831a-5653-4803-b0fc-d7d8cbb9841d"/>
+    <Connection start_id="f5f97f3f-a5d2-4afc-a2a2-5870e33071af" end_id="0f5407fc-b446-45ce-8006-0be8d63672b9"/>
+    <Connection start_id="2f94589b-9abb-40fd-9caf-13550efed529" end_id="215d54fa-52b3-4e0d-9c97-2cc65f25e99c"/>
+    <Connection start_id="27878aa7-709c-4827-8de0-c6afa1a63a80" end_id="19eeccda-baa5-48a7-991c-b211f67e8220"/>
+  </Node>
+</EdiDiagram>

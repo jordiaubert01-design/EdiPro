@@ -1,0 +1,74 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="a04c01b2-9269-4c16-9eb2-61838a35b6f5" label="Root" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Process id="proc-mp3" label="MP3_Core" x="72" y="140" w="600" h="400">
+      <Description>Main playback controller and interface handler.</Description>
+      <Action/>
+      <State id="st-idle" label="IDLE" x="253" y="151" w="150" h="80" initial="1" init_action="">
+        <Description>Waiting for user interaction</Description>
+        <Action>Display_Out = &quot;Ready&quot;;
+mp3_halt();</Action>
+      </State>
+      <State id="st-playing" label="PLAYING" x="564" y="378" w="150" h="80" initial="0" init_action="">
+        <Description>Reproducing current audio track</Description>
+        <Action>Display_Out = get_track_name();
+mp3_play();</Action>
+      </State>
+      <State id="st-paused" label="PAUSED" x="259" y="552" w="150" h="80" initial="0" init_action="">
+        <Description>Reproduction suspended</Description>
+        <Action>Display_Out = &quot;Paused&quot;;
+mp3_pause();</Action>
+      </State>
+      <Port id="btn-play" label="Play_Btn" x="50" y="100" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Physical play button input</Description>
+      </Port>
+      <Port id="btn-pause" label="Pause_Btn" x="50" y="130" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Physical pause button input</Description>
+      </Port>
+      <Port id="btn-stop" label="Stop_Btn" x="50" y="160" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Physical stop button input</Description>
+      </Port>
+      <Port id="btn-next" label="Next_Btn" x="50" y="190" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Physical next track button input</Description>
+      </Port>
+      <Port id="out-disp" label="Display_Out" x="939" y="373" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Text output for song information</Description>
+      </Port>
+      <Transition start_id="st-idle" end_id="st-playing" label="tr_start" condition="Play_Btn == 1" action="mp3_init();" x="341" y="358"/>
+      <Transition start_id="st-playing" end_id="st-paused" label="tr_pause" condition="Pause_Btn == 1" action="" x="631" y="562"/>
+      <Transition start_id="st-paused" end_id="st-playing" label="tr_resume" condition="Play_Btn == 1" action="" x="343" y="441"/>
+      <Transition start_id="st-playing" end_id="st-idle" label="tr_stop" condition="Stop_Btn == 1" action="" x="582" y="224"/>
+      <Transition start_id="st-playing" end_id="st-playing" label="tr_next" condition="Next_Btn == 1" action="next_track();" x="795" y="265"/>
+    </Process>
+    <Process id="proc-lcd" label="LCD_Driver" x="789" y="196" w="235" h="131">
+      <Description>Processes incoming strings and sends them to hardware char-by-char.</Description>
+      <Action/>
+      <State id="st-wait" label="WAIT_CHANGE" x="295" y="91" w="135" h="68" initial="1" init_action="">
+        <Description>Wait for the input string to differ from the last processed one.</Description>
+        <Action>// No activity</Action>
+      </State>
+      <State id="st-refresh" label="REFRESH_LCD" x="488" y="248" w="316" h="243" initial="0" init_action="">
+        <Description>Iterate through string and send to LCD primitive.</Description>
+        <Action>lcd.clear();
+for (int i=0; i &lt; strlen(In_String); i++) {
+    char ch = In_String[i];
+    lcd.send(ch);
+}
+last_processed = In_String;</Action>
+      </State>
+      <Port id="in-str" label="In_String" x="115" y="251" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description/>
+      </Port>
+      <Register id="9100af58-22ac-4fc2-b927-fedc18b82035" label="last_processed" x="309" y="500" w="40" h="15" class="int_32" value="&quot;&quot;">
+        <Description>Default description</Description>
+      </Register>
+      <Transition start_id="st-wait" end_id="st-refresh" label="on_update" condition="In_String != last_processed" action="" x="317" y="273"/>
+      <Transition start_id="st-refresh" end_id="st-wait" label="done" condition="1" action="" x="623" y="156"/>
+    </Process>
+    <SvgNode id="88a7a53c-e406-4ef9-9735-34886e0fc878" label="SVG Node" x="745" y="405" w="158" h="172" filename="svg\music-player-mp3-svgrepo-com.svg">
+      <Description>Default description</Description>
+    </SvgNode>
+    <Connection start_id="out-disp" end_id="in-str"/>
+  </Node>
+</EdiDiagram>

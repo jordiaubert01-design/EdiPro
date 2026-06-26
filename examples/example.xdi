@@ -1,0 +1,69 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="dccaa4c3-3063-4c88-87a2-6123b921c7aa" label="Root" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Process id="8cdce47d-9db4-4f26-9e86-84c34b08e878" label="Sin" x="92" y="137" w="144" h="97">
+      <Description>Sinus function</Description>
+      <State id="950ac3a7-cd6d-41fa-8145-08e918e5cb80" label="Main" x="232" y="228" w="180" h="100" initial="1" init_action="sin=0">
+        <Description>Default description</Description>
+        <Action>Output1 = sin(x)
+x++</Action>
+      </State>
+      <Port id="d4d2e8fa-f9b6-46b5-9dc0-89a2b15c41f5" label="Output" x="711" y="167" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Returns the sinus of an incremental value</Description>
+      </Port>
+      <Register id="132bfc48-a97e-4c55-a0e6-70ad36d0658b" label="x" x="89" y="446" w="40" h="15" class="Register" value="0">
+        <Description>Default description</Description>
+      </Register>
+    </Process>
+    <Process id="7c27d982-3b12-4c3f-8b10-564c68098dce" label="LinearFunction" x="481" y="262" w="285" h="250">
+      <Description>Default description</Description>
+      <State id="177fa8ce-1f19-4264-94f0-11d85a810a5b" label="State_Main" x="310" y="247" w="195" h="139" initial="1" init_action="Output = 0">
+        <Description>Default description</Description>
+        <Action>Output = Input1 * factor + offset</Action>
+      </State>
+      <Port id="7000ede2-c568-40db-9a66-3d58c31e15df" label="Input1" x="108" y="180" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="aaf21126-830d-4926-b2a0-9cc0e06a150c" label="Output" x="633" y="276" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="32691f80-5f71-4759-86a9-60ce8466de75" label="factor" x="106" y="276" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="6d45e1f6-a21b-451f-9315-9e931d192b2b" label="offset" x="109" y="358" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
+    <Process id="32ea2c67-e7f9-45d6-97f0-0fad0324d739" label="Cos" x="96" y="270" w="144" h="97">
+      <Description>Sinus function</Description>
+      <State id="7d24a753-d417-4390-97d7-a56cd231e09e" label="Main" x="232" y="228" w="180" h="100" initial="1" init_action="cos =0">
+        <Description>Default description</Description>
+        <Action>Output1 = cos(x)
+x++</Action>
+      </State>
+      <Port id="ca624967-c037-42a7-855f-9816558e9d37" label="Output" x="711" y="167" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Returns the sinus of an incremental value</Description>
+      </Port>
+      <Register id="8a30381b-7526-4198-b61a-41025c26f233" label="x" x="89" y="446" w="40" h="15" class="Register" value="0">
+        <Description>Default description</Description>
+      </Register>
+    </Process>
+    <SvgNode id="967127b8-4bb0-498e-91de-b3dcc0280a75" label="SVG Node" x="834" y="155" w="81" h="129" filename="svg\rocket.svg">
+      <Description>Default description</Description>
+    </SvgNode>
+    <Register id="6b3f88ef-7053-4f24-9f21-7da36bc9780e" label="factor" x="265" y="487" w="40" h="15" class="Register" value="0.5">
+      <Description>Default description</Description>
+    </Register>
+    <Register id="5ff825cb-8e77-4006-98f7-6b7506f4e5e9" label="offset" x="267" y="550" w="40" h="15" class="Register" value="18.0">
+      <Description>Default description</Description>
+    </Register>
+    <Register id="f78db268-64fe-43e0-912d-119262c6f532" label="result" x="968" y="409" w="40" h="15" class="Register" value="0">
+      <Description>Register to store the result</Description>
+    </Register>
+    <Connection start_id="6b3f88ef-7053-4f24-9f21-7da36bc9780e" end_id="32691f80-5f71-4759-86a9-60ce8466de75"/>
+    <Connection start_id="5ff825cb-8e77-4006-98f7-6b7506f4e5e9" end_id="6d45e1f6-a21b-451f-9315-9e931d192b2b"/>
+    <Connection start_id="d4d2e8fa-f9b6-46b5-9dc0-89a2b15c41f5" end_id="7000ede2-c568-40db-9a66-3d58c31e15df"/>
+    <Connection start_id="aaf21126-830d-4926-b2a0-9cc0e06a150c" end_id="f78db268-64fe-43e0-912d-119262c6f532"/>
+  </Node>
+</EdiDiagram>

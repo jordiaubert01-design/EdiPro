@@ -1,0 +1,44 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="f255cb0d-bfb7-4dac-bcb8-3f63c26d7c8b" label="LedExample" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Attribute name="Coder" value="PyCoder.py"/>
+    <Attribute name="Author" value="IDJA01"/>
+    <Process id="370faeb6-e969-4f1d-b47d-9cfa5f171303" label="ActivateLed" x="515" y="243" w="302" h="235">
+      <Description>Reads character and if it's a space, switches LED on &lt;--&gt; off 
+</Description>
+      <Action/>
+      <State id="627e9f40-841b-4377-8f5a-8217c39cb5a0" label="OFF" x="215" y="226" w="180" h="100" initial="1" init_action="LED = OFF">
+        <Description>Default description</Description>
+        <Action/>
+      </State>
+      <State id="72b39ff2-838d-48b6-9e7f-a7e742ef40f9" label="ON" x="494" y="394" w="180" h="100" initial="0" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action/>
+      </State>
+      <Port id="2de66ed0-9062-4b51-8181-f3174a4d72a5" label="key" x="107" y="351" w="30" h="15" direction="IN" class="char" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Transition start_id="627e9f40-841b-4377-8f5a-8217c39cb5a0" end_id="72b39ff2-838d-48b6-9e7f-a7e742ef40f9" label="t1" condition="key == ' '" action="LED = ON" x="544" y="290"/>
+      <Transition start_id="72b39ff2-838d-48b6-9e7f-a7e742ef40f9" end_id="627e9f40-841b-4377-8f5a-8217c39cb5a0" label="t2" condition="key == ' '" action="LED = OFF" x="303" y="460"/>
+    </Process>
+    <Process id="ea4811cc-71de-4577-8119-da75640f707f" label="GetChar" x="198" y="245" w="163" h="139">
+      <Description>reads char from the serial port</Description>
+      <Action/>
+      <State id="0608099e-17b4-4775-8500-0eaf3f6be00e" label="waiting" x="233" y="187" w="180" h="100" initial="1" init_action="Serial.begin(9600); ">
+        <Description>Default description</Description>
+        <Action/>
+      </State>
+      <State id="6ae4cc13-b31d-418c-b279-5b331f257b04" label="char_pressed" x="486" y="364" w="180" h="100" initial="0" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action/>
+      </State>
+      <Port id="5f4922ef-d4f9-4bf9-a381-89642a43ed65" label="out" x="640" y="118" w="30" h="15" direction="OUT" class="char" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Transition start_id="0608099e-17b4-4775-8500-0eaf3f6be00e" end_id="6ae4cc13-b31d-418c-b279-5b331f257b04" label="new_char" condition="Serial.available() &gt; 0" action="out = Serial.read();" x="579" y="283"/>
+      <Transition start_id="6ae4cc13-b31d-418c-b279-5b331f257b04" end_id="0608099e-17b4-4775-8500-0eaf3f6be00e" label="to_wait" condition="true" action="out = 0" x="322" y="415"/>
+    </Process>
+    <Connection start_id="5f4922ef-d4f9-4bf9-a381-89642a43ed65" end_id="2de66ed0-9062-4b51-8181-f3174a4d72a5"/>
+  </Node>
+</EdiDiagram>

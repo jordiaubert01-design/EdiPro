@@ -1,0 +1,20 @@
+:: MAKE FILE FOR EDIPRO
+pause
+path=%path%;C:\Program Files\7-Zip
+
+:: REMOVE PREVIOUS BUILD FILES
+del /s /q .\build
+del /s /q .\dist
+
+:: BUILD EXECUTABLE FILE
+pyinstaller.exe -w --noconfirm -i ./varis/Edi.ico ./EdiPro.pyw 
+pause
+
+:: CREATE ZIP
+del EdiPro.zip
+cd .\dist\EdiPro
+7z a ..\..\EdiPro.zip *
+cd ..\..
+7z a EdiPro.zip EdiCoder.py example.xdi library.xdi EdiPro.xsd theme1.css .\svg 
+
+pause

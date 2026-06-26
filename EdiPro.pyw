@@ -1966,7 +1966,10 @@ class MainWindow(QMainWindow):
         
         # 1. Establish the default coder backup choice
         coder_file = "EdiCoder.py"
-        
+        # Calculate absolute paths relative to the diagram file location
+        local_path = os.path.dirname(os.path.abspath(self.path))
+        output_dir = os.path.join(local_path, "src_generated")  # <--- FIXED: Now maps to the diagram's folder!
+
         # 2. Scan diagram root attributes for a custom coder definition
         for attr in self.canvas.root_container.attributes:
             if attr.name.lower() == "coder":
@@ -1996,7 +1999,7 @@ class MainWindow(QMainWindow):
             # Check if the module exposes the standard CodeGenerator pipeline interface
             if hasattr(custom_coder, 'CodeGenerator'):
                 generator = custom_coder.CodeGenerator()
-                generator.generate(self.path, "src_generated")
+                generator.generate(self.path, output_dir)
                 self.status_bar.showMessage(f"Code Generation completed using '{coder_file}'. Check 'src_generated' folder.")
             else:
                 QMessageBox.critical(self, "Compiler Execution Error", 

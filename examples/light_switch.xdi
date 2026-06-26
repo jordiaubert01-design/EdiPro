@@ -1,0 +1,39 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="root-0001" label="LightController" x="10" y="10" w="100" h="100">
+    <Description>Diagrama principal del sistema de control de llum.</Description>
+    <Process id="proc-dimmer" label="LightController" x="280" y="170" w="900" h="700">
+      <Description>Logica de regulacio d intensitat (Dimmer).</Description>
+      <Action/>
+      <State id="state-off" label="Light Off" x="100" y="100" w="200" h="120" initial="1" init_action="">
+        <Description>La llum esta totalment apagada.</Description>
+        <Action>brightnessOff();</Action>
+      </State>
+      <State id="state-dimmed" label="Light On - Dimmed" x="450" y="100" w="200" h="120" initial="0" init_action="">
+        <Description>Llum a baixa intensitat.</Description>
+        <Action>brightnessLow();</Action>
+      </State>
+      <State id="state-medium" label="Light On - Medium" x="450" y="300" w="200" h="120" initial="0" init_action="">
+        <Description>Llum a intensitat mitjana.</Description>
+        <Action>brightnessMedium();</Action>
+      </State>
+      <State id="state-bright" label="Light On - Bright" x="450" y="500" w="200" h="120" initial="0" init_action="">
+        <Description>Llum a maxima intensitat.</Description>
+        <Action>brightnessHigh();</Action>
+      </State>
+      <Port id="1fff0560-8031-46cf-b8df-294aec0a36cd" label="OFF_pressed" x="48" y="416" w="30" h="15" direction="IN" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="a28aa19f-3273-4c80-bb8d-f5eed9a5566d" label="ON_pressed" x="47" y="332" w="30" h="15" direction="IN" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Transition start_id="state-off" end_id="state-dimmed" label="ON_pressed" condition="ON_pressed" action="" x="375" y="110"/>
+      <Transition start_id="state-dimmed" end_id="state-off" label="OFF_pressed" condition="OFF_pressed" action="" x="375" y="150"/>
+      <Transition start_id="state-medium" end_id="state-off" label="OFF_pressed" condition="OFF_pressed" action="" x="200" y="360"/>
+      <Transition start_id="state-bright" end_id="state-off" label="OFF_pressed" condition="OFF_pressed" action="" x="150" y="560"/>
+      <Transition start_id="state-dimmed" end_id="state-medium" label="ON_pressed" condition="ON_pressed" action="" x="560" y="250"/>
+      <Transition start_id="state-medium" end_id="state-bright" label="ON_pressed" condition="ON_pressed" action="" x="560" y="450"/>
+      <Transition start_id="state-bright" end_id="state-dimmed" label="ON_pressed" condition="ON_pressed" action="" x="750" y="350"/>
+    </Process>
+  </Node>
+</EdiDiagram>

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EdiPro | Model-Based Design Tool for Embedded Systems</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+	<link rel="stylesheet" href="style.css">.
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+
+<body class="bg-gray-50 font-sans text-gray-900 scroll-smooth">
+
+    <nav class="bg-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+            <a href="#" class="flex items-center space-x-3 hover:opacity-90 transition">
+                <img src="Edi_logo.png" alt="EdiPro Logo" class="h-10 w-10 rounded-lg shadow-sm">
+                <span class="text-2xl font-bold text-slate-800 tracking-tight">EdiPro</span>
+            </a>
+
+            <div class="hidden lg:flex space-x-6 font-medium text-gray-600 items-center">
+                <a href="#features" class="hover:text-blue-600 transition text-sm uppercase tracking-wider">Features</a>
+                <a href="#quick-start" class="hover:text-blue-600 transition text-sm uppercase tracking-wider">Guide</a>
+				<a href="./doc" target="_blank" class="text-slate-600 hover:text-blue-600 font-medium transition flex items-center">
+                    <i class="fas fa-book-open mr-2 text-sm"></i> Documentation
+                </a>                
+				<a href="#news" class="hover:text-blue-600 transition text-sm uppercase tracking-wider">News</a>
+                <a href="#donate" class="text-red-500 hover:text-red-600 transition text-sm uppercase tracking-wider flex items-center">
+                    <i class="fas fa-heart mr-1 text-xs"></i> Donate
+                </a>
+                <a href="#downloads" class="bg-blue-600 text-white px-5 py-2 rounded-lg hover:bg-blue-700 transition shadow-md">Downloads</a>
+                <a href="#contact" class="class="text-red-500 hover:text-red-600 transition text-sm uppercase tracking-wider flex items-center">Contact</a>
+            </div>
+
+            <div class="lg:hidden">
+                <button class="text-slate-800 p-2">
+                    <i class="fas fa-bars text-xl"></i>
+                </button>
+            </div>
+        </div>
+    </nav>
+	
+    <header class="bg-gradient-to-r from-blue-700 to-indigo-800 text-white py-20">
+        <div class="max-w-7xl mx-auto px-4 text-center">
+            <h1 class="text-4xl md:text-6xl font-extrabold mb-6">Model-Based Design Tool for Embedded Systems</h1>
+            <p class="text-xl mb-10 text-blue-100 max-w-2xl mx-auto">The graphical Desktop Editor for developers and amateurs of embedded systems.</p>
+            <div class="space-x-4">
+                <button class="bg-white text-blue-700 font-bold py-3 px-8 rounded-full shadow-lg hover:bg-gray-100 transition" href="#downloads">Download</button>
+                <button class="border-2 border-white text-white font-bold py-3 px-8 rounded-full hover:bg-white hover:text-blue-700 transition" href="./doc/">Go to documentation</button>
+            </div>
+        </div>
+    </header>
+
+	<section id="features" class="py-24 bg-white">
+        <div class="max-w-7xl mx-auto px-4">
+            <div class="text-center mb-20">
+                <h2 class="text-4xl font-extrabold text-slate-900 mb-4">Engineered for Complexity</h2>
+                <p class="text-gray-600 max-w-2xl mx-auto text-lg">Click on any feature to view the interface in detail.</p>
+            </div>
+
+            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
+                <div class="group p-6 rounded-2xl border border-gray-100 bg-slate-50 hover:bg-white hover:shadow-xl transition-all duration-300">
+                    <div class="relative overflow-hidden rounded-lg mb-6 cursor-pointer" onclick="openLightbox('screen1.png')">
+                        <img src="screen1.png" alt="Nested Hierarchy Screenshot" class="w-full h-32 object-cover border border-gray-200 rounded-lg group-hover:scale-105 transition-transform">
+                        <div class="absolute inset-0 bg-blue-600/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                            <i class="fas fa-search-plus text-white text-xl"></i>
+                        </div>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2 text-slate-800">Nested Hierarchy</h3>
+                    <p class="text-gray-600 text-sm">Unlimited nested processes with custom <strong>Input/Output Ports</strong>.</p>
+                </div>
+
+                <div class="group p-6 rounded-2xl border border-gray-100 bg-slate-50 hover:bg-white hover:shadow-xl transition-all duration-300">
+                    <div class="relative overflow-hidden rounded-lg mb-6 cursor-pointer" onclick="openLightbox('screen2.png')">
+                        <img src="screen2.png" alt="State Machine Screenshot" class="w-full h-32 object-cover border border-gray-200 rounded-lg group-hover:scale-105 transition-transform">
+                        <div class="absolute inset-0 bg-blue-600/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                            <i class="fas fa-search-plus text-white text-xl"></i>
+                        </div>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2 text-slate-800">Multi-level States</h3>
+                    <p class="text-gray-600 text-sm">Model complex modal behaviors and concurrent state transitions.</p>
+                </div>
+
+                <div class="group p-6 rounded-2xl border border-gray-100 bg-slate-50 hover:bg-white hover:shadow-xl transition-all duration-300">
+                    <div class="relative overflow-hidden rounded-lg mb-6 cursor-pointer" onclick="openLightbox('screen3.png')">
+                        <img src="screen3.png" alt="HTML Report Screenshot" class="w-full h-32 object-cover border border-gray-200 rounded-lg group-hover:scale-105 transition-transform">
+                        <div class="absolute inset-0 bg-blue-600/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                            <i class="fas fa-search-plus text-white text-xl"></i>
+                        </div>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2 text-slate-800">HTML Reporting</h3>
+                    <p class="text-gray-600 text-sm">Automatically generate comprehensive documentation for your logic.</p>
+                </div>
+
+                <div class="group p-6 rounded-2xl border border-gray-100 bg-slate-50 hover:bg-white hover:shadow-xl transition-all duration-300">
+                    <div class="relative overflow-hidden rounded-lg mb-6 cursor-pointer" onclick="openLightbox('screen4.png')">
+                        <img src="screen4.png" alt="Code Gen Screenshot" class="w-full h-32 object-cover border border-gray-200 rounded-lg group-hover:scale-105 transition-transform">
+                        <div class="absolute inset-0 bg-blue-600/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                            <i class="fas fa-search-plus text-white text-xl"></i>
+                        </div>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2 text-slate-800">C Coder</h3>
+                    <p class="text-gray-600 text-sm">Customizable C code tailored for Arduino and embedded platforms.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div id="lightbox" class="fixed inset-0 bg-black/90 z-[100] hidden flex items-center justify-center p-4 cursor-pointer" onclick="closeLightbox()">
+        <button class="absolute top-5 right-5 text-white text-3xl">&times;</button>
+        <img id="lightbox-img" src="" class="max-w-full max-h-full rounded-lg shadow-2xl border-4 border-white/10">
+    </div>	
+	<section id="quick-start" class="py-20 bg-gray-50">
+        <div class="max-w-7xl mx-auto px-4">
+            <div class="text-center mb-16">
+                <h2 class="text-3xl font-bold mb-4">Quick Start Guide</h2>
+                <p class="text-gray-600 max-w-2xl mx-auto">Get your community up and running in 4 simple steps. Efficient management is just around the corner.</p>
+            </div>
+
+            <div class="grid md:grid-cols-4 gap-8 relative">
+                <div class="flex flex-col items-center text-center group">
+                    <div class="w-16 h-16 bg-blue-600 text-white rounded-full flex items-center justify-center text-2xl font-bold mb-6 shadow-lg group-hover:scale-110 transition-transform">1</div>
+                    <h3 class="text-lg font-bold mb-2">Download</h3>
+                    <p class="text-sm text-gray-600">Free Windows App</p>
+                </div>
+
+                <div class="flex flex-col items-center text-center group">
+                    <div class="w-16 h-16 bg-blue-600 text-white rounded-full flex items-center justify-center text-2xl font-bold mb-6 shadow-lg group-hover:scale-110 transition-transform">2</div>
+                    <h3 class="text-lg font-bold mb-2">Create Models</h3>
+                    <p class="text-sm text-gray-600">Create your own models, or open examples provided</p>
+                </div>
+
+                <div class="flex flex-col items-center text-center group">
+                    <div class="w-16 h-16 bg-blue-600 text-white rounded-full flex items-center justify-center text-2xl font-bold mb-6 shadow-lg group-hover:scale-110 transition-transform">3</div>
+                    <h3 class="text-lg font-bold mb-2">Coder Preparation</h3>
+                    <p class="text-sm text-gray-600">Copy coder in the same folder of your diagram. Customize as much as your target platform requires</p>
+                </div>
+
+                <div class="flex flex-col items-center text-center group">
+                    <div class="w-16 h-16 bg-blue-600 text-white rounded-full flex items-center justify-center text-2xl font-bold mb-6 shadow-lg group-hover:scale-110 transition-transform">4</div>
+                    <h3 class="text-lg font-bold mb-2">Code Generation & Run</h3>
+                    <p class="text-sm text-gray-600">Compile and run in your target environment</p>
+                </div>
+            </div>
+
+            <div class="hidden md:block absolute left-0 right-0 top-1/2 h-0.5 bg-blue-200 -z-10 mx-auto max-w-5xl"></div>
+        </div>
+    </section>
+	
+	<section id="news" class="py-20 bg-white">
+        <div class="max-w-7xl mx-auto px-4">
+            <div class="flex items-center space-x-4 mb-12">
+                <h2 class="text-3xl font-bold text-slate-900">Latest Updates</h2>
+                <div class="h-1 flex-grow bg-gray-100 rounded-full"></div>
+            </div>
+
+            <div class="grid md:grid-cols-1 gap-8">
+                <div class="flex flex-col md:flex-row bg-slate-50 rounded-2xl overflow-hidden border border-gray-100 shadow-sm">
+                    <div class="bg-blue-600 text-white p-8 md:w-1/4 flex flex-col justify-center items-center text-center">
+                        <span class="text-5xl font-black mb-2">0.6</span>
+                        <span class="text-sm uppercase tracking-widest font-bold">Version Released</span>
+                    </div>
+                    <div class="p-8 md:w-3/4">
+                        <div class="flex items-center mb-4">
+                            <span class="bg-yellow-400 text-yellow-900 text-xs font-bold px-2 py-1 rounded mr-3">NEW</span>
+                            <span class="text-gray-500 text-sm italic">Released May 2026</span>
+                        </div>
+                        <h3 class="text-2xl font-bold mb-4 text-slate-800">Ready for Real-World Projects & Arduino Integration</h3>
+                        <p class="text-gray-600 mb-6">
+                            We are proud to announce that <strong>EdiPro v0.6</strong> is now live. This version marks a major milestone: the core engine is now stable enough for production-level logic modeling. 
+                            Most importantly, we've introduced the <strong>Embedded C Coder</strong>—a dedicated backend that generates optimized code specifically for the generic embedded systems that is fully vustomizable to any target platform, making it easier than ever to move from state machine design to hardware execution.
+                        </p>
+                        <!-- <a href="#" class="text-blue-600 font-bold hover:underline">Read the full changelog →</a> -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+	<section id="downloads" class="py-20 bg-white">
+        <div class="max-w-7xl mx-auto px-4">
+            <div class="text-center mb-16">
+                <h2 class="text-3xl font-bold mb-4">Downloads & Resources</h2>
+                <p class="text-gray-600 max-w-2xl mx-auto">Get EdiPro Modeler and practice, use and deploy.</p>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-12 items-center">
+                <div class="bg-blue-50 p-8 rounded-2xl border border-blue-100">
+                    <h3 class="text-2xl font-bold mb-6 text-blue-800">Download EdiPro Desktop App</h3>
+                    <p class="mb-8 text-gray-700">Available for Wondows OS</p>
+                    
+                    <div class="flex flex-wrap gap-4">
+                        <a href="EdiPro.zip" class="bg-black text-white px-6 py-3 rounded-xl flex items-center hover:bg-gray-800 transition shadow-md">
+                            <i class="fab fa-windows text-3xl mr-3"></i>
+                            <div class="text-left">
+                                <p class="text-lg font-semibold leading-tight">Windows</p>
+                            </div>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+<!--
+                    <h3 class="text-2xl font-bold mb-6">User Resources</h3>
+                    <div class="flex items-center p-4 border rounded-lg hover:bg-gray-50 transition cursor-pointer">
+                        <div class="bg-red-100 text-red-600 p-3 rounded-lg mr-4">
+                            <i class="fas fa-file-pdf text-xl"></i>
+                        </div>
+                        <div class="flex-grow">
+                            <p class="font-bold">Welcome Guide for Residents</p>
+                            <p class="text-sm text-gray-500">PDF • 2.4 MB</p>
+                        </div>
+                        <i class="fas fa-download text-gray-400"></i>
+                    </div>
+
+                    <div class="flex items-center p-4 border rounded-lg hover:bg-gray-50 transition cursor-pointer">
+                        <div class="bg-blue-100 text-blue-600 p-3 rounded-lg mr-4">
+                            <i class="fas fa-file-alt text-xl"></i>
+                        </div>
+                        <div class="flex-grow">
+                            <p class="font-bold">Administrator's Manual</p>
+                            <p class="text-sm text-gray-500">PDF • 5.1 MB</p>
+                        </div>
+                        <i class="fas fa-download text-gray-400"></i>
+                    </div>
+-->
+                </div>
+            </div>
+        </div>
+    </section>
+	
+    <section id="donate" class="py-16 bg-slate-900 text-white">
+        <div class="max-w-5xl mx-auto px-4 text-center">
+            <div class="inline-block p-4 bg-white/10 rounded-full mb-6">
+                <i class="fas fa-heart text-red-500 text-3xl animate-pulse"></i>
+            </div>
+            <h2 class="text-3xl font-bold mb-4">Support EdiPro Development</h2>
+            <p class="text-slate-400 mb-10 max-w-2xl mx-auto">
+                EdiPro is built by and for engineers. Your donations help us maintain the servers, improve the code generation engines, and keep the tool accessible for everyone.
+            </p>
+            
+            <div class="flex flex-wrap justify-center gap-6">
+                <a href="#" class="bg-yellow-400 hover:bg-yellow-300 text-yellow-900 font-bold py-4 px-8 rounded-full flex items-center transition transform hover:scale-105">
+                    <i class="fas fa-coffee mr-3"></i> Buy us a coffee
+                </a>
+                <a href="#" class="bg-white hover:bg-gray-100 text-slate-900 font-bold py-4 px-8 rounded-full flex items-center transition transform hover:scale-105">
+                    <i class="fab fa-paypal mr-3 text-blue-600"></i> Donate via PayPal
+                </a>
+                
+            </div>
+            
+            <p class="mt-8 text-sm text-slate-500 italic">Every contribution, no matter the size, makes a difference.</p>
+        </div>
+    </section>
+
+    <section id="contact" class="bg-gray-100 py-16">
+        <div class="max-w-4xl mx-auto px-4 text-center">
+            <h2 class="text-3xl font-bold mb-6">Ready to modernize your embedded development?</h2>
+            <p class="text-lg text-gray-600 mb-8">Join the community of EdiPro Modeler and start using it for free</p>
+            <form class="flex flex-col md:flex-row gap-4 justify-center">
+                <input type="email" placeholder="Enter your email" class="px-6 py-3 rounded-lg border focus:ring-2 focus:ring-blue-500 outline-none w-full md:w-80">
+                <button type="submit" class="bg-blue-600 text-white px-8 py-3 rounded-lg font-bold hover:bg-blue-700 transition">Contact</button>
+            </form>
+        </div>
+    </section>
+
+    <footer class="bg-gray-900 text-gray-400 py-10">
+        <div class="max-w-7xl mx-auto px-4 text-center">
+            <p>&copy; 2026 EdiPro Technologies. All rights reserved.</p>
+        </div>
+    </footer>
+
+	<script>
+        function openLightbox(imageSrc) {
+            const lightbox = document.getElementById('lightbox');
+            const img = document.getElementById('lightbox-img');
+            img.src = imageSrc;
+            lightbox.classList.remove('hidden');
+            document.body.style.overflow = 'hidden'; // Prevent scrolling while open
+        }
+
+        function closeLightbox() {
+            const lightbox = document.getElementById('lightbox');
+            lightbox.classList.add('hidden');
+            document.body.style.overflow = 'auto'; // Re-enable scrolling
+        }
+
+        // Close on 'Escape' key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeLightbox();
+        });
+    </script>
+	
+</body>
+</html>

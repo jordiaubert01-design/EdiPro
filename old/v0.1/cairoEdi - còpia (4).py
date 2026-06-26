@@ -1,0 +1,498 @@
+import sys
+import xml.etree.ElementTree as ET
+from xml.dom import minidom
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
+                             QPushButton, QMessageBox, QInputDialog, QHBoxLayout, 
+                             QFileDialog, QStatusBar, QDialog, QTabWidget, QLineEdit, QTextEdit,
+                             QListWidget, QFormLayout, QDialogButtonBox, QLabel)
+from PyQt6.QtGui import QPainter, QColor, QPen, QAction
+from PyQt6.QtCore import Qt, QRectF, QPointF
+
+HANDLE_SIZE = 6.0
+PORT_SIZE = 10.0
+
+class Node:
+    """A hierarchical node containing its own list of children and labels below."""
+    def __init__(self, rect, label="New Node", parent=None):
+        self.rect = rect
+        self.label = label
+        self.parent = parent
+        self.children = [] 
+        self.description = "Description bla bla" 
+        self.input_ports = ["Input 1"]
+        self.output_ports = ["Output 1"]
+        
+    def get_handles(self, size):
+        """Calculates the 4 corner handles for resizing."""
+        r = self.rect
+        return {
+            "top_left": QRectF(r.left(), r.top(), size, size),
+            "top_right": QRectF(r.right() - size, r.top(), size, size),
+            "bottom_left": QRectF(r.left(), r.bottom() - size, size, size),
+            "bottom_right": QRectF(r.right() - size, r.bottom() - size, size, size)
+        }
+    
+class NodePropertiesDialog(QDialog):
+    def __init__(self, node, parent=None):
+        super().__init__(parent)
+        self.node = node
+        self.setWindowTitle(f"Properties: {node.label}")
+        self.setMinimumWidth(350)
+
+        layout = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+
+        # --- Tab 1: General Info ---
+        self.tab_general = QWidget()
+        gen_layout = QFormLayout(self.tab_general)
+        self.label_edit = QLineEdit(node.label)
+        self.desc_edit = QTextEdit(node.description)
+        gen_layout.addRow("Label:", self.label_edit)
+        gen_layout.addRow("Description:", self.desc_edit)
+        self.tabs.addTab(self.tab_general, "General")
+
+        # --- Tab 2: Ports ---
+        self.tab_ports = QWidget()
+        port_layout = QVBoxLayout(self.tab_ports)
+        self.in_port_list = QListWidget()
+        self.out_port_list = QListWidget()
+        self.in_port_list.addItems(node.input_ports)
+        self.out_port_list.addItems(node.output_ports)
+        
+        # Port controls
+        port_controls = QHBoxLayout()
+        self.btn_add_input_port = QPushButton("+ Add Input Port")
+        self.btn_add_output_port = QPushButton("+ Add Output Port")
+        self.btn_del_port = QPushButton("- Remove Selected")
+        self.btn_add_input_port.clicked.connect(self.add_input_port)
+        self.btn_add_output_port.clicked.connect(self.add_output_port)
+        self.btn_del_port.clicked.connect(self.remove_port)
+        
+        port_controls.addWidget(self.btn_add_input_port)
+        port_controls.addWidget(self.btn_add_output_port)
+        port_controls.addWidget(self.btn_del_port)
+        port_layout.addWidget(QLabel("Input Ports"))
+        port_layout.addWidget(self.in_port_list)
+        port_layout.addWidget(QLabel("Output Ports"))
+        port_layout.addWidget(self.out_port_list)
+        port_layout.addLayout(port_controls)
+        self.tabs.addTab(self.tab_ports, "Ports")
+
+        layout.addWidget(self.tabs)
+
+        # Buttons
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | 
+                                         QDialogButtonBox.StandardButton.Cancel)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+
+    def add_input_port(self):
+        text, ok = QInputDialog.getText(self, "New Port", "Port Name:")
+        if ok and text:
+            self.in_port_list.addItem(text)
+
+    def add_output_port(self):
+        text, ok = QInputDialog.getText(self, "New Port", "Port Name:")
+        if ok and text:
+            self.out_port_list.addItem(text)
+
+    def remove_port(self):
+        for item in self.in_port_list.selectedItems():
+            self.in_port_list.takeItem(self.in_port_list.row(item))
+
+    def get_data(self):
+        """Returns the updated data to be applied to the node."""
+        input_ports = [self.in_port_list.item(i).text() for i in range(self.in_port_list.count())]
+        output_ports = [self.out_port_list.item(i).text() for i in range(self.out_port_list.count())]
+        return {
+            "label": self.label_edit.text(),
+            "description": self.desc_edit.toPlainText(),
+            "input_ports": input_ports,
+            "output_ports": output_ports
+        }
+    
+class DrawingCanvas(QWidget):
+    def __init__(self, status_callback):
+        super().__init__()
+        self.status_callback = status_callback
+        self.root_nodes = [Node(QRectF(100, 100, 140, 100), "Subsystem_Main")]
+        self.current_parent = None 
+        self.selected_node_index = None
+        self.is_dragging = False
+        self.is_resizing = False
+        self.active_handle = None
+        self.drag_offset = QPointF(0.0, 0.0)
+
+    @property
+    def active_list(self):
+        return self.current_parent.children if self.current_parent else self.root_nodes
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor(255, 255, 255)) # Clean white canvas
+
+        # Path/Breadcrumb helper
+        path = self.current_parent.label if self.current_parent else "Home"
+        painter.setPen(Qt.GlobalColor.lightGray)
+        painter.drawText(15, 25, f">> {path}")
+
+        for i, node in enumerate(self.active_list):
+            is_selected = (i == self.selected_node_index)
+            
+            # 1. Draw Node Body
+            painter.setBrush(QColor(245, 245, 245))
+            painter.setPen(QPen(Qt.GlobalColor.black, 2.0 if is_selected else 1.0))
+            painter.drawRect(node.rect)
+            
+            # 2. Draw Miniature Representation
+            if node.children:
+                self.draw_miniature(painter, node)
+
+            # 2. Ports (Drawn on edges)
+            self.draw_ports(painter, node, is_mini=False)
+            
+            # 3. Draw Label BELOW (Simulink Style)
+            painter.setPen(Qt.GlobalColor.black)
+            label_rect = QRectF(node.rect.left(), node.rect.bottom() + 5, node.rect.width(), 20)
+            painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, node.label)
+
+            # 4. Draw Resizing Handles
+            if is_selected:
+                painter.setBrush(Qt.GlobalColor.black)
+                painter.setPen(QPen(Qt.GlobalColor.transparent,1))
+                for handle_rect in node.get_handles(HANDLE_SIZE).values():
+                    painter.drawEllipse(handle_rect.center(), HANDLE_SIZE, HANDLE_SIZE)
+                    
+    def draw_ports(self, painter, node, is_mini):
+        """Draws small port markers on the left/right sides."""
+        painter.save()
+        painter.setBrush(Qt.GlobalColor.white)
+        painter.setPen(QPen(Qt.GlobalColor.black, 1))
+        
+        # Input Ports: divide height by port count for spacing
+        count = len(node.input_ports)
+        if count > 0:
+            step = node.rect.height() / (count + 1)
+            for j in range(count):
+                y = node.rect.top() + (step * (j + 1)) - (PORT_SIZE / 2)
+                # Drawing on left edge
+                painter.drawRect(QRectF(node.rect.left() - (PORT_SIZE/2), y, PORT_SIZE, PORT_SIZE))
+                # drawing port name
+                x = node.rect.left()+PORT_SIZE
+                s = node.input_ports[j]
+                painter.drawText(int(x),int(y+PORT_SIZE),s)
+
+        # Output Ports: divide height by port count for spacing
+        count = len(node.output_ports)
+        if count > 0:
+            step = node.rect.height() / (count + 1)
+            for j in range(count):
+                y = node.rect.top() + (step * (j + 1)) - (PORT_SIZE / 2)
+                # Drawing on right edge
+                painter.drawRect(QRectF(node.rect.right() - (PORT_SIZE/2), y, PORT_SIZE, PORT_SIZE))
+                # drawing port name
+                s = node.output_ports[j]
+                font_metrics = painter.fontMetrics()
+                text_width = font_metrics.horizontalAdvance(s)
+                x = node.rect.right() - PORT_SIZE - text_width
+                painter.drawText(int(x),int(y+PORT_SIZE),s)
+                
+        painter.restore()
+
+    def draw_miniature(self, painter, parent_node):
+        """Renders a scaled version of child nodes and their names inside the parent."""
+        if not parent_node.children:
+            return
+
+        painter.save()
+        
+        # 1. Define the available inner area (with margins)
+        margin = 10
+        inner_rect = parent_node.rect.adjusted(margin, margin, -margin, -margin)
+        painter.setClipRect(inner_rect)
+
+        # 2. Calculate the bounding box of all children to determine the map
+        min_x = min(child.rect.left() for child in parent_node.children)
+        min_y = min(child.rect.top() for child in parent_node.children)
+        max_x = max(child.rect.right() for child in parent_node.children)
+        # Include a buffer for labels in the height calculation
+        max_y = max(child.rect.bottom() + 25 for child in parent_node.children)
+        
+        children_width = max_x - min_x
+        children_height = max_y - min_y
+
+        if children_width > 0 and children_height > 0:
+            # 3. Calculate the best scale factor
+            scale_x = inner_rect.width() / children_width
+            scale_y = inner_rect.height() / children_height
+            scale = min(scale_x, scale_y) * 0.9  # Buffer to prevent touching edges
+
+            # 4. Center the content
+            offset_x = (inner_rect.width() - (children_width * scale)) / 2
+            offset_y = (inner_rect.height() - (children_height * scale)) / 2
+            
+            painter.translate(inner_rect.left() + offset_x, inner_rect.top() + offset_y)
+            painter.scale(scale, scale)
+            painter.translate(-min_x, -min_y) 
+            
+            # 5. Draw Miniature Elements
+            for child in parent_node.children:
+                # Draw the box
+                painter.setBrush(QColor(180, 180, 180, 150))
+                painter.setPen(QPen(Qt.GlobalColor.black, 1 / scale)) # Keep lines crisp
+                painter.drawRect(child.rect)
+                
+                # Draw the name proportionally below the box
+                painter.setPen(Qt.GlobalColor.black)
+                # We use a font size that would be normal at 1:1 scale; 
+                # the painter.scale() handles the 'proportion' automatically.
+                label_rect = QRectF(child.rect.left(), child.rect.bottom() + 2, 
+                                    child.rect.width(), 20)
+                
+                # Optimization: Only draw text if scale isn't too tiny to read
+                if scale > 0.1:
+                    font = painter.font()
+                    font.setPointSizeF(12) # Base font size
+                    painter.setFont(font)
+                    painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, child.label)
+                
+        painter.restore()
+        
+    def mousePressEvent(self, event):
+        pos = event.position()
+        if self.selected_node_index is not None:
+            node = self.active_list[self.selected_node_index]
+            for name, handle_rect in node.get_handles(HANDLE_SIZE).items():
+                if handle_rect.contains(pos):
+                    self.is_resizing = True
+                    self.active_handle = name
+                    return
+
+        self.selected_node_index = None
+        for i in reversed(range(len(self.active_list))):
+            if self.active_list[i].rect.contains(pos):
+                self.selected_node_index = i
+                if event.button() == Qt.MouseButton.RightButton:
+                    self.open_properties_dialog(self.active_list[i]) # TRIGGER DIALOG HERE
+                elif event.button() == Qt.MouseButton.LeftButton:
+                    self.is_dragging = True
+                    self.drag_offset = pos - self.active_list[i].rect.topLeft()
+                    self.status_callback(f"Selected: {self.active_list[i].label}")
+                break
+        self.update()
+
+    def open_properties_dialog(self, node):
+        dialog = NodePropertiesDialog(node, self)
+        if dialog.exec():
+            data = dialog.get_data()
+            node.label = data["label"]
+            node.description = data["description"]
+            node.input_ports = data["input_ports"]
+            node.output_ports = data["output_ports"]
+            self.status_callback(f"Updated properties for {node.label}")
+            self.update()
+            
+    def mouseMoveEvent(self, event):
+        pos = event.position()
+        if self.is_resizing and self.selected_node_index is not None:
+            r = self.active_list[self.selected_node_index].rect
+            if "right" in self.active_handle: r.setRight(pos.x())
+            if "left" in self.active_handle: r.setLeft(pos.x())
+            if "bottom" in self.active_handle: r.setBottom(pos.y())
+            if "top" in self.active_handle: r.setTop(pos.y())
+            self.update()
+        elif self.is_dragging and self.selected_node_index is not None:
+            self.active_list[self.selected_node_index].rect.moveTopLeft(pos - self.drag_offset)
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        self.is_dragging = self.is_resizing = False
+
+    def mouseDoubleClickEvent(self, event):
+        for i in reversed(range(len(self.active_list))):
+            if self.active_list[i].rect.contains(event.position()):
+                self.current_parent = self.active_list[i]
+                self.selected_node_index = None
+                self.status_callback(f"Entered: {self.current_parent.label}")
+                self.update()
+                break
+
+    def add_node(self):
+        rect = QRectF(100, 100, 120, 80)
+        new_node = Node(rect, f"Node_{len(self.active_list)}", self.current_parent)
+        self.active_list.append(new_node)
+        self.status_callback(f"Created {new_node.label}")
+        self.update()
+
+    def delete_node(self):
+        if self.selected_node_index is not None:
+            removed = self.active_list.pop(self.selected_node_index)
+            self.selected_node_index = None
+            self.status_callback(f"Deleted {removed.label}")
+            self.update()
+
+    def go_back(self):
+        if self.current_parent:
+            old_name = self.current_parent.label
+            self.current_parent = self.current_parent.parent
+            self.selected_node_index = None
+            self.status_callback(f"Left {old_name}")
+            self.update()
+
+class MainWindow(QMainWindow):
+    
+    zoom = 1
+    
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Pro Simulink Hierarchical Editor")
+        self.resize(1100, 800)
+        
+        self.status_bar = QStatusBar()
+        self.setStatusBar(self.status_bar)
+        
+        self.canvas = DrawingCanvas(self.status_bar.showMessage)
+        
+        layout = QVBoxLayout()
+        self.btn_up = QPushButton("↑ Parent Layer")
+        self.btn_up.setFixedHeight(30)
+        self.btn_up.clicked.connect(self.canvas.go_back)
+        
+        layout.addWidget(self.btn_up)
+        layout.addWidget(self.canvas)
+
+        cw = QWidget()
+        cw.setLayout(layout)
+        self.setCentralWidget(cw)
+        self.create_menus()
+
+    def create_menus(self):
+        menu_bar = self.menuBar()
+
+        # --- FILE MENU ---
+        file_menu = menu_bar.addMenu("&File")
+        open_action = QAction("&Open", self)
+        open_action.setShortcut("Ctrl+O")
+        open_action.triggered.connect(self.file_open)
+        file_menu.addAction(open_action)
+
+        save_action = QAction("&Save", self)
+        save_action.setShortcut("Ctrl+S")
+        save_action.triggered.connect(self.file_save)
+        file_menu.addAction(save_action)
+        
+        file_menu.addSeparator()
+        exit_action = QAction("&Exit", self)
+        exit_action.triggered.connect(self.close)
+        file_menu.addAction(exit_action)
+
+        # --- EDIT MENU ---
+        edit_menu = menu_bar.addMenu("&Edit")
+        new_node_act = QAction("&New Node", self)
+        new_node_act.setShortcut("N")
+        new_node_act.triggered.connect(self.canvas.add_node)
+        
+        delete_act = QAction("&Delete Selected", self)
+        delete_act.setShortcut("Delete")
+        delete_act.triggered.connect(self.canvas.delete_node)
+        
+        back_act = QAction("&Go Back (Parent)", self)
+        back_act.setShortcut("Backspace")
+        back_act.triggered.connect(self.canvas.go_back)
+        
+        edit_menu.addAction(new_node_act)
+        edit_menu.addAction(delete_act)
+        edit_menu.addAction(back_act)
+
+        # --- VIEW MENU ---
+        edit_menu = menu_bar.addMenu("&View")
+        zoom_100 = QAction("&Normal Size", self)
+        zoom_100.setShortcut("Ctrl+0")
+        zoom_100.triggered.connect(self.zoom_normal)
+        zoom_up = QAction("&Zoom +", self)
+        zoom_up.setShortcut("Ctrl++")
+        zoom_down = QAction("&Zoom -", self)
+        zoom_down.setShortcut("Ctrl+-")
+        edit_menu.addAction(zoom_100)
+        edit_menu.addAction(zoom_up)
+        edit_menu.addAction(zoom_down)
+
+        # --- HELP MENU ---
+        help_menu = menu_bar.addMenu("&Help")
+        about_act = QAction("&About", self)
+        about_act.triggered.connect(lambda: QMessageBox.about(self, "Editor", 
+            "Drag to move. Use corners to resize.\nDouble-click to enter node.\nRight-click to rename."))
+        help_menu.addAction(about_act)
+
+    def zoom_normal(self):
+        self.zoom = 1
+        
+    def file_save(self):
+        #path, _ = QFileDialog.getSaveFileName(self, "Save Diagram", "", "XML (*.xml)")
+        path = "diagram.xml"
+        if not path: return
+        root = ET.Element("Diagram")
+        def build(el, nodes):
+            for n in nodes:
+                in_port_data = ",".join(n.input_ports)
+                print(in_port_data)
+                out_port_data  = ",".join(n.output_ports)
+                n_el = ET.SubElement(el, "Node", {
+                                     "label": n.label,
+                                     "x": str(n.rect.x()), 
+                                     "y": str(n.rect.y()),
+                                     "w": str(n.rect.width()),
+                                     "h": str(n.rect.height()),
+                                     "inputs" : in_port_data,
+                                     "outputs" : out_port_data
+                                     })
+                build(n_el, n.children)
+        build(root, self.canvas.root_nodes)
+        with open(path, "w") as f:
+            f.write(minidom.parseString(ET.tostring(root)).toprettyxml(indent="  "))
+        self.status_bar.showMessage(f"Diagram saved to {path}", 3000)
+
+    def file_open(self):
+        #path, _ = QFileDialog.getOpenFileName(self, "Open Diagram", "", "XML (*.xml)")
+        path = "diagram.xml"
+        
+        if not path: return
+        try:
+            tree = ET.parse(path)
+            def parse(el, p=None):
+                nodes = []
+                for n_el in el.findall("Node"):
+                    r = QRectF(float(n_el.get("x")), float(n_el.get("y")), float(n_el.get("w")), float(n_el.get("h")))
+                    node = Node(r, n_el.get("label"), p)
+                    node.description = n_el.get("desc", "")
+                    # Restore input ports from comma-separated string
+                    in_port_str = n_el.get("inputs", "")
+                    if in_port_str:
+                        node.input_ports = in_port_str.split(",")
+                    else:
+                        node.input_ports = [] # Ensure it's an empty list if no ports exist
+
+                    # Restore output ports from comma-separated string
+                    out_port_str = n_el.get("outputs", "")
+                    if out_port_str:
+                        node.output_ports = out_port_str.split(",")
+                    else:
+                        node.output_ports = [] # Ensure it's an empty list if no ports exist
+                        
+                    node.children = parse(n_el, node)
+                    nodes.append(node)
+                return nodes
+            self.canvas.root_nodes = parse(tree.getroot())
+            self.canvas.current_parent = None
+            self.status_bar.showMessage("Diagram loaded successfully", 3000)
+            self.canvas.update()
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Could not load XML: {e}")
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec())

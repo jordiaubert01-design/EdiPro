@@ -10,12 +10,12 @@
     },
     "Midnight Dark": {
         "Global": { "selection_color": "#e74c3c", "bg_color": [24, 42, 60], "path_color": [100, 100, 100], "port_size": 12 },
-        "State": { "brush_color": [52, 152, 219, 150], "pen_color": [236, 240, 241], "rounding": 15 },
+        "State": { "brush_color": [160, 200, 220, 200], "pen_color": [236, 240, 241], "rounding": 15 },
         "Process": { "brush_color": [44, 62, 80, 50], "pen_color": [52, 152, 219], "rounding": 5 },
 		"Port": {"brush_color": [200, 200, 200, 50], "pen_color": [150, 150, 150]},
 		"Register": {"pen_color": "#1a5a7a", "brush_color": [255, 255, 255]},
 		"Connection": {"pen_color": [100, 100, 100]},
-		"Transition": {"pen_color": [150, 150, 220]}    
+		"Transition": {"pen_color": [230, 255, 255]}
 	},
     "High Contrast": {
         "Global": { "selection_color": "#fcfcfc", "bg_color": [0, 0, 0], "path_color": [0, 0, 0], "port_size": 12 },

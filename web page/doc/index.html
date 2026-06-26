@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EdiPro | Documentation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        /* This rule applies your preferred style to all <p> tags within the docs section */
+        #docs-content p {
+            color: #4b5563; /* text-gray-600 */
+            line-height: 1.625; /* leading-relaxed */
+            margin-bottom: 1rem; /* mb-4 */
+        }
+        kbd {
+            background-color: #f3f4f6;
+            border: 1px solid #d1d5db;
+            border-radius: 0.25rem;
+            padding: 0.1rem 0.4rem;
+            font-family: monospace;
+        }
+		p {
+			font-size: 1.1rem;          /* Slightly larger than default */
+			line-height: 1.6;          /* Adds space between lines for readability */
+			color: #475569;            /* A soft slate gray (better than pure black) */
+			margin-bottom: 1.25rem;    /* Adds consistent spacing between paragraphs */
+			font-family: 'Inter', sans-serif; /* Clean modern look */
+		}
+		#docs-content h2 {
+			font-size: 8
+			font-family: 'Inter', sans-serif; /* Clean modern look */
+		}
+
+    </style>
+</head>
+
+<body class="bg-gray-50 font-sans text-gray-900 scroll-smooth">
+
+            <a href="index.html" class="flex items-center space-x-3 hover:opacity-90 transition">
+                <img src="Edi_logo.png" alt="EdiPro Logo" class="h-10 w-10 rounded-lg shadow-sm">
+                <span class="text-2xl font-bold text-slate-800 tracking-tight">EdiPro</span>
+            </a>
+
+    <section id="docs" class="py-20 bg-white border-t border-gray-100">
+        <div class="max-w-7xl mx-auto px-4">
+            <div class="flex flex-col lg:flex-row gap-12">
+                
+                <aside class="hidden lg:block w-64 flex-shrink-0 sticky top-24 h-fit">
+                    <nav class="space-y-1">
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4">Contents</p>
+                        <a href="#doc-intro" class="block py-2 px-3 text-blue-600 bg-blue-50 rounded-lg font-medium">1. Introduction</a>
+                        <a href="#doc-concepts" class="block py-2 px-3 text-slate-600 hover:bg-gray-50 rounded-lg transition">2. Core Concepts</a>
+                        <a href="#doc-logic" class="block py-2 px-3 text-slate-600 hover:bg-gray-50 rounded-lg transition">3. State Machines</a>
+                        <a href="#doc-interface" class="block py-2 px-3 text-slate-600 hover:bg-gray-50 rounded-lg transition">4. Ports & Connections</a>
+                        <a href="#doc-coder" class="block py-2 px-3 text-slate-600 hover:bg-gray-50 rounded-lg transition">5. EdiCoder</a>
+                        <a href="#doc-config" class="block py-2 px-3 text-slate-600 hover:bg-gray-50 rounded-lg transition">6. Customizations</a>
+                        <a href="#doc-shortcuts" class="block py-2 px-3 text-slate-600 hover:bg-gray-50 rounded-lg transition font-bold">7. Shortcut Ref</a>
+                    </nav>
+                </aside>
+
+                <div id="docs-content" class="flex-grow max-w-4xl">
+                    <h2 class="text-3xl font-bold mb-6">User Documentation</h2>
+
+                    <div id="doc-intro" class="mb-12 scroll-mt-24">
+                        <h3 class="text-2xl font-bold text-slate-800 mb-4">1. Introduction to EdiPro</h3>
+                        <p>
+                            EdiPro is a specialized diagramming suite designed for embedded systems engineers and state machine architects. Unlike general-purpose drawing tools, EdiPro bridges the gap between high-level visual design and low-level executable code.
+                        </p>
+                        <div class="bg-blue-50 border-l-4 border-blue-500 p-4 italic text-blue-800 text-sm">
+                            Model hierarchical systems, define communication ports, and generate production-ready C or Python code directly from your diagrams.
+                        </div>
+                        <p>
+                            It follows the principle of having separate MODEL and CODER, so specific coders can be generated for a model, each coder configured and optimized specifically for one frametork/language/platform.
+                        </p>
+                        <img src="process.png" alt="EdiPro Modeling Process" class="h-50 v-50 rounded-lg shadow-sm">
+                    </div>
+
+                    <div id="doc-concepts" class="mb-12 scroll-mt-24">
+                        <h3 class="text-2xl font-bold text-slate-800 mb-4">2. Core Concepts & Navigation</h3>
+                        <h4 class="font-bold text-slate-700 underline decoration-yellow-400 underline-offset-4 mb-2">Hierarchical Modeling</h4>
+                        <p>
+                            EdiPro uses a "Process-based" hierarchy. Encapsulate logic inside a Process node to keep diagrams clean[cite: 18]. Processes are connected through ports and connections, facilitating the datapath among them. 
+                        </p>
+                        
+                        <div class="bg-gray-100 rounded-lg p-4 mb-4 text-center text-gray-400 border-2 border-dashed border-gray-300">
+                            [Image: Hierarchy Breadcrumbs and Process Entry Example]
+                        </div>
+
+                        <ul class="list-disc list-inside text-sm text-gray-500 mt-2 mb-4 space-y-1">
+                            <li><strong>Enter:</strong> Double-click any Process node[cite: 168].</li>
+                            <li><strong>Exit:</strong> Press <kbd>Backspace</kbd>[cite: 218].</li>
+                        </ul>
+
+                        <h4 class="font-bold text-slate-700 underline decoration-yellow-400 underline-offset-4 mb-2">Canvas Control</h4>
+                        <p>
+                            <strong>Panning:</strong> Right-click and drag on the empty canvas to move your view[cite: 156].<br>
+                            <strong>Zooming:</strong> Use the mouse wheel or Ctrl + / - to zoom in and out[cite: 169, 231].<br>
+                            <strong>Selection:</strong> Click an element to select it. To select multiple items, hold Shift while clicking.
+                        </p>
+                    </div>
+
+                    <div id="doc-logic" class="mb-12 scroll-mt-24">
+                        <h3 class="text-2xl font-bold text-slate-800 mb-4">3. Designing Logic with State Machines</h3>
+                        <p>EdiPro is optimized for creating Finite State Machines (FSMs) within any Process node.</p>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+                            <div class="border border-slate-200 rounded-lg p-4">
+                                <h5 class="font-bold text-slate-800 mb-2"><i class="fas fa-circle-dot text-blue-500 mr-2"></i>States</h5>
+                                <ul class="text-sm space-y-2 text-gray-600">
+                                    <li><strong>Properties:</strong> Right-click to define Label, Action script, and Initial status[cite: 150].</li>
+                                    <li><strong>Initial States:</strong> Every FSM should have one initial state marked with an entry arrow.</li>
+                                    <li><strong>Formatting:</strong> Action fields use <code>Courier New</code> for readability.</li>
+                                </ul>
+                            </div>
+                            <div class="border border-slate-200 rounded-lg p-4">
+                                <h5 class="font-bold text-slate-800 mb-2"><i class="fas fa-arrow-right text-blue-500 mr-2"></i>Transitions</h5>
+                                <ul class="text-sm space-y-2 text-gray-600">
+                                    <li><strong>Creation:</strong> Press <kbd>T</kbd>, click source, then target[cite: 223, 138, 139].</li>
+                                    <li><strong>Logic:</strong> Defined by a Boolean "Condition" and an optional "Action" [cite: 54-56].</li>
+                                    <li><strong>Curves:</strong> Use Pivot Points to create custom paths and avoid overlapping.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="doc-interface" class="mb-12 scroll-mt-24">
+                        <h3 class="text-2xl font-bold text-slate-800 mb-4">4. Interfaces, Ports, and Connections</h3>
+                        <p>Communication between Processes is handled through a structured port system.</p>
+                        
+                        <div class="space-y-4">
+                            <div class="flex gap-4 items-start">
+                                <div class="bg-slate-800 text-white p-2 rounded">Port</div>
+                                <div>
+                                    <p class="font-bold mb-0">Input/Output Ports</p>
+                                    <p class="text-sm">Define the data boundary of a Process. Ports use "Classes" (int, string, bool) for type safety.</p>
+                                </div>
+                            </div>
+                            <div class="flex gap-4 items-start">
+                                <div class="bg-slate-800 text-white p-2 rounded">Reg</div>
+                                <div>
+                                    <p class="font-bold mb-0">Registers</p>
+                                    <p class="text-sm">Specialized nodes for storing internal values or global signals [cite: 31-34].</p>
+                                </div>
+                            </div>
+                            <div class="flex gap-4 items-start">
+                                <div class="bg-slate-800 text-white p-2 rounded">Wire</div>
+                                <div>
+                                    <p class="font-bold mb-0">Connections (Wires)</p>
+                                    <p class="text-sm">Link an Output to an Input. EdiPro treats these as "Wire Variables" in generated code.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="doc-coder" class="mb-12 scroll-mt-24">
+                        <h3 class="text-2xl font-bold text-slate-800 mb-4">5. EdiCoder: From Diagram to Code</h3>
+                        <p>The integrated EdiCoder engine transforms your visual logic into industrial C or Python scripts.</p>
+                        
+                        <div class="bg-blue-50 border-l-4 border-blue-500 p-4 italic text-blue-800 text-sm">
+						Coding option calls the selected python coder. It is provided as open source, so it can be customized.
+						Different coders can be selected by creating or modifying the attribute "Coder" in the root node accessible though File -> Properties. By default it will call edicoder.py, but it can be changed to any customized coder for specific target platforms or project needs.
+						</div>
+						
+                    </div>
+
+                    <div id="doc-config" class="mb-12 scroll-mt-24">
+                        <h3 class="text-2xl font-bold text-slate-800 mb-4">6. Customization and Preferences</h3>
+                        <p>EdiPro is built to be personalized via the <code>edipro.json</code> preferences file[cite: 205].</p>
+                        
+                        <ul class="space-y-4">
+                            <li>
+                                <strong>Themes:</strong> Choose between Classic, Midnight Dark, or High Contrast. Other themes can be created modifying the file 'theme.css'
+                            </li>
+                            <li>
+                                <strong>Attributes:</strong> Add custom [Name, Value] metadata to nodes via the Properties dialog.
+                            </li>
+                            <li>
+                                <strong>Persistence:</strong> EdiPro remembers your UI state and theme across sessions.
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div id="doc-shortcuts" class="mb-12 scroll-mt-24">
+                        <h3 class="text-2xl font-bold text-slate-800 mb-6">7. Keyboard Shortcut Reference</h3>
+                        <div class="overflow-x-auto rounded-xl border border-gray-200">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-gray-50 text-slate-500 uppercase text-xs">
+                                    <tr>
+                                        <th class="px-6 py-4">Action</th>
+                                        <th class="px-6 py-4">Shortcut</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-100">
+                                    <tr><td class="px-6 py-3 font-medium">New Process</td><td class="px-6 py-3"><kbd>P</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">New State</td><td class="px-6 py-3"><kbd>S</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">New Transition</td><td class="px-6 py-3"><kbd>T</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">Add Connection</td><td class="px-6 py-3"><kbd>C</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">New Input Port</td><td class="px-6 py-3"><kbd>I</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">New Output Port</td><td class="px-6 py-3"><kbd>O</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">New Register</td><td class="px-6 py-3"><kbd>R</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">New Text Note</td><td class="px-6 py-3"><kbd>N</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">New SVG drawing</td><td class="px-6 py-3"><kbd>G</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">Go to parent</td><td class="px-6 py-3"><kbd>Backspace</kbd></td></tr>
+                                    <tr><td class="px-6 py-3 font-medium">Code Generation</td><td class="px-6 py-3 text-blue-600 font-bold">Ctrl + Shift + C</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </section>
+
+</body>
+</html>

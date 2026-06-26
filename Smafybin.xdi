@@ -1,0 +1,111 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="b49016a0-83b1-4266-a93d-3e97f6ca1f7b" label="SmafySystem" x="10" y="10" w="100" h="100">
+    <Description>SmafyBin control system logic</Description>
+    <Attribute name="Coder" value="EdiCoderRTOS.py"/>
+    <Attribute name="Author" value="IDDCC2"/>
+    <Attribute name="#include" value="&quot;SmafyDefs.h&quot;"/>
+    <Attribute name="#define" value="TIME_QUANTA 5"/>
+    <Process id="c0a38ba6-5f0c-4322-91be-8704c15b5883" label="Smafy_Main" x="178" y="108" w="402" h="339">
+      <Description>Default description</Description>
+      <Action/>
+      <State id="afcbb2d2-621b-413e-8878-97f34b80d3b1" label="Waiting" x="300" y="58" w="180" h="100" initial="0" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action/>
+      </State>
+      <State id="238ebce6-be88-4105-8e58-d9f72dcf60b1" label="Contributing" x="287" y="405" w="180" h="100" initial="0" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action/>
+      </State>
+      <State id="ee7befd7-85a7-42f1-b4c7-0720d363845c" label="Press" x="699" y="159" w="758" h="485" initial="0" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action/>
+        <State id="d6f0fb8a-fec4-4f88-a702-0afc84ae378c" label="Pressing" x="375" y="85" w="180" h="100" initial="1" init_action="">
+          <Description>Default description</Description>
+          <Action>Press = PRESS_FW</Action>
+        </State>
+        <State id="699be5bf-adf5-4cf7-8a66-1a45e47d4197" label="Wait" x="830" y="226" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action>Press = PRESS_HOLD</Action>
+        </State>
+        <State id="bb127e33-09ae-48b6-bd86-34630f5ae915" label="Homing" x="629" y="479" w="180" h="100" initial="0" init_action="">
+          <Description>Default description</Description>
+          <Action>Press = PRESS_BW</Action>
+        </State>
+        <State id="3a82a31e-fe8c-41ce-9634-bb1fa94c6147" label="Warning" x="161" y="516" w="180" h="100" initial="0" init_action="">
+          <Description>Default description</Description>
+          <Action>OutOfService = 6;</Action>
+        </State>
+        <State id="0e1c2a1c-6596-42fe-9a07-ceaab55e2dad" label="End cycle" x="157" y="326" w="180" h="100" initial="0" init_action="">
+          <Description>Default description</Description>
+          <Action>End_cycle = 1;
+OutOfService = 0</Action>
+        </State>
+        <Transition start_id="d6f0fb8a-fec4-4f88-a702-0afc84ae378c" end_id="699be5bf-adf5-4cf7-8a66-1a45e47d4197" label="End_press_fwd" condition="Press_current &gt; CURRENT_THRESHOLD || Press_EOR == 1" action="" x="771" y="136"/>
+        <Transition start_id="699be5bf-adf5-4cf7-8a66-1a45e47d4197" end_id="bb127e33-09ae-48b6-bd86-34630f5ae915" label="Wait before return" condition="T &gt; T_HOLD_PRESS" action="" x="959" y="453"/>
+        <Transition start_id="bb127e33-09ae-48b6-bd86-34630f5ae915" end_id="3a82a31e-fe8c-41ce-9634-bb1fa94c6147" label="Witing too long" condition="T&gt;12000" action="" x="487" y="602"/>
+        <Transition start_id="bb127e33-09ae-48b6-bd86-34630f5ae915" end_id="0e1c2a1c-6596-42fe-9a07-ceaab55e2dad" label="pressing success, end of return" condition="TopEOR == 1" action="" x="576" y="370"/>
+      </State>
+      <Port id="c3b1dbf0-4365-44f2-84f1-0d06edbc1c39" label="Smafy_Events" x="140" y="131" w="30" h="15" direction="IN" class="EventGroupHandle_t" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="18948b75-4903-449d-a3ae-7d35a36239cf" label="Press" x="1094" y="90" w="30" h="15" direction="OUT" class="uint16_t" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="06c070ee-3789-4c95-ab9e-87e173963cf6" label="MotorState" x="136" y="361" w="30" h="15" direction="IN" class="uint16_t" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="5c1cf90b-7e21-4c6b-a833-177feaed5186" label="Level_Waste" x="140" y="480" w="30" h="15" direction="IN" class="uint16_t" value="0">
+        <Description>Level of waste to activate press</Description>
+      </Port>
+      <Transition start_id="afcbb2d2-621b-413e-8878-97f34b80d3b1" end_id="238ebce6-be88-4105-8e58-d9f72dcf60b1" label="waste door opened" condition="[cond]" action="action()" x="292" y="265"/>
+      <Transition start_id="238ebce6-be88-4105-8e58-d9f72dcf60b1" end_id="ee7befd7-85a7-42f1-b4c7-0720d363845c" label="ActivatePress" condition="Level_Waste &gt; TOF_WASTE_THRESHOLD" action="" x="509" y="295"/>
+      <Transition start_id="ee7befd7-85a7-42f1-b4c7-0720d363845c" end_id="238ebce6-be88-4105-8e58-d9f72dcf60b1" label="New transition" condition="[cond]" action="action()" x="522" y="598"/>
+    </Process>
+    <Process id="2bf880bb-a2c8-456e-8e22-4083f3163d40" label="MotorControl" x="795" y="151" w="287" h="284">
+      <Description>Default description</Description>
+      <Action/>
+      <State id="eff6f6d1-ee0a-45e4-8d79-c4b3022193ce" label="Idle" x="380" y="130" w="180" h="100" initial="1" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action>enc_en = 0</Action>
+      </State>
+      <State id="dee93cf5-0991-43ca-b197-bffebcb3cea0" label="Go_Down" x="826" y="202" w="336" h="269" initial="0" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action>enc_en = 1</Action>
+        <State id="4b6a7c47-804f-4aef-b469-097bbe308f8e" label="Start" x="306" y="145" w="180" h="100" initial="1" init_action="">
+          <Description>Default description</Description>
+          <Action>pwm = 0</Action>
+        </State>
+        <State id="14666f9c-7924-4312-90b9-2de0f3c34e8e" label="Ramping_Up" x="670" y="236" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action>PWM_Motor(pwm)</Action>
+        </State>
+        <State id="2241f1dd-bfac-4dc2-850f-b4b767530135" label="Keep" x="507" y="445" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action/>
+        </State>
+        <Register id="5f29d58a-6868-4480-bca6-a8ce597f581b" label="pwm" x="155" y="509" w="40" h="15" class="int_32" value="0">
+          <Description>Default description</Description>
+        </Register>
+        <Transition start_id="4b6a7c47-804f-4aef-b469-097bbe308f8e" end_id="14666f9c-7924-4312-90b9-2de0f3c34e8e" label="New transition" condition="T&gt;200" action="" x="640" y="154"/>
+        <Transition start_id="14666f9c-7924-4312-90b9-2de0f3c34e8e" end_id="14666f9c-7924-4312-90b9-2de0f3c34e8e" label="New transition" condition="T&gt;40" action="pwm += 1" x="974" y="174"/>
+        <Transition start_id="14666f9c-7924-4312-90b9-2de0f3c34e8e" end_id="2241f1dd-bfac-4dc2-850f-b4b767530135" label="end ramping up" condition="pwm&gt;50" action="" x="815" y="418"/>
+      </State>
+      <State id="f98896c0-83fc-46bc-8901-c02c16f13d2a" label="Go_Up" x="386" y="448" w="180" h="100" initial="0" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action>enc_en = 1</Action>
+      </State>
+      <Port id="9d2cabcd-7b5c-4809-8ce0-a96c946618d5" label="Consigna" x="121" y="199" w="30" h="15" direction="IN" class="uint16_t" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="0f41aa55-221c-4bc3-8f8c-f5c48b58df9c" label="Output1" x="1263" y="231" w="30" h="15" direction="OUT" class="int" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="bd6c742c-204d-4d47-920b-1192da68cf05" label="Encoder" x="100" y="378" w="30" h="15" direction="IN" class="uint16_t" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Transition start_id="eff6f6d1-ee0a-45e4-8d79-c4b3022193ce" end_id="dee93cf5-0991-43ca-b197-bffebcb3cea0" label="New transition" condition="Consigna==PRESS_FW" action="" x="756" y="134"/>
+    </Process>
+    <Connection start_id="18948b75-4903-449d-a3ae-7d35a36239cf" end_id="9d2cabcd-7b5c-4809-8ce0-a96c946618d5"/>
+  </Node>
+</EdiDiagram>

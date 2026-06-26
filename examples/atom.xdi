@@ -1,0 +1,94 @@
+<?xml version="1.0" ?>
+<EdiDiagram>
+  <Node id="47200565-1d8c-415c-a8ca-9960bd649394" label="SystemAtom" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Process id="f2f3fdcc-74df-4f59-86e0-e36b9fc114c9" label="Activacio_ATOM" x="448" y="140" w="230" h="450">
+      <Description>PLC basat en Arduino per fer la sequencia d'activacio de la pols d'ATOM-H2 
+Linia2
+Linia3</Description>
+      <Action>process_action()</Action>
+      <State id="75840c4c-8423-4d27-9956-341f2138f063" label="Start" x="349" y="126" w="170" h="146" initial="1" init_action="repeats=0">
+        <Description>At start, prepare to inject H2 in the tank Assumption Tank is already at high temperature (it should start when it reaches 4celcius)</Description>
+        <Action>Relay_Heater = ON  
+Relay_Pump = OFF     
+Valve_1 = ??    
+Valve_2 = ??     
+Valve_3 = ?? </Action>
+      </State>
+      <State id="9c45260f-ae50-43f8-89df-c20a3346b885" label="Pumping" x="703" y="143" w="180" h="100" initial="0" init_action="">
+        <Description>Default description</Description>
+        <Action>Relay_Pump = OFF     
+Valve_1 = ??    
+Valve_2 = ??     
+Valve_3 = ?? </Action>
+      </State>
+      <State id="38368836-fc38-4c3f-b680-da1930af0623" label="Purging" x="709" y="473" w="180" h="100" initial="0" init_action="">
+        <Description>Default description</Description>
+        <Action>Relay_Pump = OFF     
+Valve_1 = ??    
+Valve_2 = ??     
+Valve_3 = ?? </Action>
+      </State>
+      <State id="fb8194fb-29a1-4ddb-8c13-7d7c1b337563" label="Hold" x="238" y="373" w="180" h="100" initial="0" init_action="">
+        <Description>Hold state waits a few minutes to XXX before the system restarts again</Description>
+        <Action>Relay_Pump = OFF     
+Valve_1 = ??    
+Valve_2 = ??     
+Valve_3 = ?? </Action>
+      </State>
+      <State id="58463485-1011-4cca-b851-48ac6d097981" label="End" x="447" y="538" w="184" h="128" initial="0" init_action="">
+        <Description>Default description</Description>
+        <Action>Relay_Pump = OFF     
+Valve_1 = ??    
+Valve_2 = ??     
+Valve_3 = ?? </Action>
+      </State>
+      <Port id="52f60058-5797-4b3f-a390-d86566e3ffec" label="Sensor_Temperatura" x="95" y="108" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="b9de1976-182a-4650-bbfc-bc7af926b50f" label="Relay_Heater" x="1018" y="88" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Relay that activetes the heater of the tank </Description>
+      </Port>
+      <Port id="d9985df8-0a51-4cb8-90ee-67ba4e6a5d01" label="Sensor_Presio" x="90" y="295" w="30" h="15" direction="IN" class="Port" value="0">
+        <Description/>
+      </Port>
+      <Port id="c199d898-474a-43e7-9f89-7b21b653af5a" label="Relay_Pump" x="1017" y="212" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="966a2cd5-b6d4-4d19-8216-0a35a40bf106" label="Valve_1" x="1024" y="326" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="af9ed7f0-f1ca-467f-978e-018199d1513e" label="Valve_2" x="1033" y="465" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="06178298-5fd2-4b7d-a8cf-b663f41af5d8" label="Valve_3" x="1039" y="562" w="30" h="15" direction="OUT" class="Port" value="0">
+        <Description>Default description</Description>
+      </Port>
+      <Register id="e7c457bb-1032-4fe5-985d-a30593b07dcf" label="repeats" x="92" y="575" w="40" h="15" class="int_32" value="0">
+        <Description/>
+      </Register>
+      <Transition start_id="75840c4c-8423-4d27-9956-341f2138f063" end_id="9c45260f-ae50-43f8-89df-c20a3346b885" label="tr1" condition="t&gt;1000ms" action="action()" x="587" y="302"/>
+      <Transition start_id="9c45260f-ae50-43f8-89df-c20a3346b885" end_id="38368836-fc38-4c3f-b680-da1930af0623" label="tr1" condition="pressure&gt;2bar" action="action()" x="851" y="338"/>
+      <Transition start_id="38368836-fc38-4c3f-b680-da1930af0623" end_id="fb8194fb-29a1-4ddb-8c13-7d7c1b337563" label="tr1" condition="t&gt;500s &amp;&amp; pressure&lt;2bar" action="action()" x="568" y="386"/>
+      <Transition start_id="fb8194fb-29a1-4ddb-8c13-7d7c1b337563" end_id="75840c4c-8423-4d27-9956-341f2138f063" label="tr1" condition="repeats&lt;9" action="action()" x="226" y="266"/>
+      <Transition start_id="fb8194fb-29a1-4ddb-8c13-7d7c1b337563" end_id="58463485-1011-4cca-b851-48ac6d097981" label="tr1" condition="repeats&gt;=9" action="action()" x="317" y="608"/>
+    </Process>
+    <Port id="548eda23-bfa7-4ca3-81ca-800a470c7275" label="Pressure" x="289" y="480" w="30" h="15" direction="IN" class="Port" value="0">
+      <Description>Default description</Description>
+    </Port>
+    <Port id="7948f135-08b1-440d-bf38-cb0d4742e4fb" label="Temperature" x="277" y="251" w="30" h="15" direction="IN" class="Port" value="0">
+      <Description>Default description</Description>
+    </Port>
+    <SvgNode id="15228d7c-55c2-498f-9324-e4a7f78cee54" label="SVG Node" x="747" y="223" w="68" h="252" filename="svg/H2-tank.svg">
+      <Description>SVG: C:/Users/IDJA01/Dropbox/Jordi/Programacio/python/CairoEdi/H2-tank.svg</Description>
+    </SvgNode>
+    <SvgNode id="87729be6-b825-4d8e-a743-b69ac64abce7" label="SVG Node" x="139" y="435" w="123" h="123" filename="svg/pressure.svg">
+      <Description>SVG: C:/Users/IDJA01/Dropbox/Jordi/Programacio/python/CairoEdi/pressure.svg</Description>
+    </SvgNode>
+    <SvgNode id="06c23fad-4e4e-4e6d-8d24-e626da7aaaaf" label="SVG Node" x="149" y="175" w="73" h="195" filename="svg/temperature.svg">
+      <Description>SVG: C:/Users/IDJA01/Dropbox/Jordi/Programacio/python/CairoEdi/temperature.svg</Description>
+    </SvgNode>
+    <Connection start_id="548eda23-bfa7-4ca3-81ca-800a470c7275" end_id="d9985df8-0a51-4cb8-90ee-67ba4e6a5d01"/>
+    <Connection start_id="7948f135-08b1-440d-bf38-cb0d4742e4fb" end_id="52f60058-5797-4b3f-a390-d86566e3ffec"/>
+  </Node>
+</EdiDiagram>

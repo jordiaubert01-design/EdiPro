@@ -1,0 +1,148 @@
+/* EdiPro Custom Stylesheet */
+
+/* Colors & Gradients */
+.hero-gradient {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 50%, #312e81 100%);
+}
+
+/* Nav Links */
+.nav-link {
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    transition: color 0.2s;
+}
+.nav-link:hover {
+    color: #2563eb;
+}
+
+/* Feature Cards */
+.feature-card {
+    padding: 1.5rem;
+    border-radius: 1rem;
+    border: 1px solid #f1f5f9;
+    background: #f8fafc;
+    transition: all 0.3s;
+    border-bottom: 4px solid transparent;
+}
+.feature-card:hover {
+    background: white;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    border-bottom-color: #facc15;
+}
+
+.screenshot-thumb {
+    position: relative;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+    cursor: pointer;
+}
+.screenshot-thumb img {
+    transition: transform 0.3s;
+}
+.screenshot-thumb:hover img {
+    transform: scale(1.05);
+}
+.screenshot-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(37, 99, 235, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+.screenshot-thumb:hover .screenshot-overlay {
+    opacity: 1;
+}
+
+/* Step Guides */
+.step-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.step-number {
+    width: 4rem;
+    height: 4rem;
+    border-radius: 9999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    font-weight: bold;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    transition: transform 0.3s;
+}
+.step-card:hover .step-number {
+    transform: scale(1.1);
+}
+
+/* Documentation */
+.doc-side-link {
+    display: block;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    color: #475569;
+    transition: background 0.2s;
+}
+.doc-side-link:hover {
+    background: #f1f5f9;
+}
+.doc-side-link.active {
+    background: #eff6ff;
+    color: #2563eb;
+    font-weight: 500;
+}
+.code-span {
+    font-family: monospace;
+    background: #f1f5f9;
+    padding: 0 0.25rem;
+    border-radius: 0.25rem;
+    color: #1d4ed8;
+}
+.code-block {
+    background: #0f172a;
+    color: #cbd5e1;
+    padding: 1.5rem;
+    border-radius: 0.75rem;
+    font-family: monospace;
+    font-size: 0.75rem;
+    border: 1px solid #334155;
+    white-space: pre-wrap;
+}
+
+/* Buttons */
+.download-btn {
+    background: #000;
+    color: #fff;
+    padding: 0.75rem 1.5rem;
+    border-radius: 0.75rem;
+    display: flex;
+    align-items: center;
+    transition: background 0.2s;
+}
+.download-btn:hover {
+    background: #333;
+}
+
+/* Keyboard Styling */
+kbd {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.25rem;
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+}
+
+/* Global Paragraph Style */
+p {
+    font-size: 1.1rem;          /* Slightly larger than default */
+    line-height: 1.6;          /* Adds space between lines for readability */
+    color: #475569;            /* A soft slate gray (better than pure black) */
+    margin-bottom: 1.25rem;    /* Adds consistent spacing between paragraphs */
+    font-family: 'Inter', sans-serif; /* Clean modern look */
+}
