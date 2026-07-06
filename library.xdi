@@ -27,12 +27,12 @@ x++</Action>
           <Description>Default description</Description>
           <Action>LED = 1</Action>
         </State>
-        <State id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" label="State_1" x="439" y="406" w="180" h="100" initial="0" init_action="init_action()">
+        <State id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" label="State_1" x="520" y="471" w="180" h="100" initial="0" init_action="init_action()">
           <Description>Default description</Description>
           <Action>LED = 0</Action>
         </State>
-        <Transition start_id="0bc3fe67-ed27-4326-9ae5-8d222277709f" end_id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" label="tr1" condition="condition" action="action()" x="100" y="100"/>
-        <Transition start_id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" end_id="0bc3fe67-ed27-4326-9ae5-8d222277709f" label="tr1" condition="condition" action="action()" x="100" y="100"/>
+        <Transition start_id="0bc3fe67-ed27-4326-9ae5-8d222277709f" end_id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" label="tr1" condition="condition" action="action()" x="270" y="464"/>
+        <Transition start_id="2f2fc1a6-bb6e-44af-816b-c94d165c869e" end_id="0bc3fe67-ed27-4326-9ae5-8d222277709f" label="tr1" condition="condition" action="action()" x="669" y="248"/>
       </State>
       <State id="b074cbab-e8c8-4322-8fac-b57ef949d806" label="OFF" x="806" y="393" w="180" h="100" initial="0" init_action="">
         <Description>LED is Off</Description>
@@ -44,8 +44,8 @@ x++</Action>
       <Port id="6f0b3a30-c0ef-44e2-b29b-8070f91fd4cd" label="Status" x="154" y="200" w="30" h="15" direction="IN" class="Port" value="0">
         <Description>Default description</Description>
       </Port>
-      <Transition start_id="4ed0fb93-61fa-4c5a-a7ee-feffb4bdadaf" end_id="b074cbab-e8c8-4322-8fac-b57ef949d806" label="tr1" condition="condition" action="action()" x="100" y="100"/>
-      <Transition start_id="b074cbab-e8c8-4322-8fac-b57ef949d806" end_id="4ed0fb93-61fa-4c5a-a7ee-feffb4bdadaf" label="tr1" condition="condition" action="action()" x="100" y="100"/>
+      <Transition start_id="4ed0fb93-61fa-4c5a-a7ee-feffb4bdadaf" end_id="b074cbab-e8c8-4322-8fac-b57ef949d806" label="tr1" condition="condition" action="action()" x="830" y="648"/>
+      <Transition start_id="b074cbab-e8c8-4322-8fac-b57ef949d806" end_id="4ed0fb93-61fa-4c5a-a7ee-feffb4bdadaf" label="tr1" condition="condition" action="action()" x="871" y="292"/>
     </Process>
     <Process id="14ec40d9-fca2-4538-920f-100fc807f49d" label="Proc_2" x="225" y="464" w="120" h="80">
       <Description>Default description</Description>

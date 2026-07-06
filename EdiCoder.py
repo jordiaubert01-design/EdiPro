@@ -64,7 +64,6 @@ class CodeGenerator:
             self.process_implementations.append("\n".join(impl_txt))
 
     def generate(self, xml_file, output_dir="."):
-
         if not os.path.exists(output_dir):
             os.makedirs(output_dir)
 
@@ -76,6 +75,7 @@ class CodeGenerator:
             return
 
         output_file = root_node.get("label", "output") + ".c"
+        file_path = os.path.join(output_dir, f"{output_file}.c")
 
         # Reset generation containers to avoid data leaks across multi-saves
         self.prototypes.clear()
@@ -93,8 +93,8 @@ class CodeGenerator:
         root_main_body = self.process_node(root_node)
 
         # Pass 3: Assemble and write the final C file
-        with open(output_file, 'w') as f:
-            self.print_header(root_node, f, output_file)
+        with open(file_path, 'w') as f:
+            self.print_header(root_node, f, file_path)
 
             f.write("/* --- State Enums --- */\n")
             self.print_state_enums(f)
@@ -159,7 +159,7 @@ class CodeGenerator:
         body.append("}\n")
 
         return body
-
+        
     def process_fsm_recursive(self, container_node, prefix_name, indent="    "):
         """Recursively parses state components to construct hierarchical switch-case structures."""
         states = container_node.findall("State")
@@ -185,7 +185,15 @@ class CodeGenerator:
         
         if not init_state:
             init_state = state_names[0]
-            
+            # --- NEW: Extract and format the Init Action code  ---
+            init_action = s.get("init_action", "")
+            if init_action and init_action.strip():
+                if not init_action.endswith(';'): 
+                    init_action += ';'
+                # Store it to be executed when the object is instantiated
+                ctor_actions.append(f"// Init Action for {s_label}")
+                ctor_actions.append(f"{init_action.strip()}")
+
         # Append instances globally to avoid procedural definition errors
         self.enums.append(f"typedef enum {{ {', '.join(state_names)} }} {enum_name};")
         self.states.append(f"{enum_name} {prefix_name}_current_state = {init_state};")
@@ -252,7 +260,12 @@ class CodeGenerator:
             if p.get("direction") == "IN" and p.get("id") in self.wire_vars:
                 wire_var = self.wire_vars[p.get("id")]
                 p_label = sanitize_name(p.get("label"))
-                body.append(f"    {p_label} = {wire_var}; // Update local input variable from routing network")
+                p_type = p.get("class")
+                body.append(f"    {p_type} {p_label} = {wire_var}; // Update local input variable from routing network")
+            elif p.get("direction") == "OUT" and p.get("id") in self.wire_vars:
+                p_label = sanitize_name(p.get("label"))
+                p_type = p.get("class")
+                body.append(f"    {p_type} {p_label}; // declare local output variable")
 
         # Process Code Action Logic [cite: 138-139]
         action_tag = node.find("Action")
@@ -297,4 +310,4 @@ if __name__ == "__main__":
         input_xml = sys.argv[1]
     else:
         input_xml = "diagram.xdi"
-    generator.generate(input_xml)
+    generator.generate(input_xml, "src_generated")

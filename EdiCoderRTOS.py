@@ -1,3 +1,4 @@
+from platform import node
 import xml.etree.ElementTree as ET
 import re
 import sys
@@ -41,8 +42,8 @@ class CodeGenerator:
             self.wire_vars[s_id] = wire_name
             self.wire_vars[e_id] = wire_name
 
-    def process_fsm_recursive(self, container_node, prefix_name, class_decls, indent="    "):
-        """Recursively parses state components to construct hierarchical switch-case structures."""
+    def process_fsm_recursive(self, container_node, prefix_name, class_decls, ctor_actions, indent="    "):
+        """Recursively parses state components and extracts initial state initialization scripts."""
         states = container_node.findall("State")
         transitions = container_node.findall("Transition")
         
@@ -62,6 +63,14 @@ class CodeGenerator:
             
             if s.get("initial") == "1":
                 init_state = s_label
+                # ---Extract and format the Init Action code  ---
+                init_action = s.get("init_action", "")
+                if init_action and init_action.strip():
+                    if not init_action.endswith(';'): 
+                        init_action += ';'
+                    # Store it to be executed when the object is instantiated
+                    ctor_actions.append(f"// Init Action for {s_label}")
+                    ctor_actions.append(f"{init_action.strip()}")
         
         if not init_state:
             init_state = state_names[0]
@@ -120,8 +129,10 @@ class CodeGenerator:
         return fsm_lines
 
     def process_node_class(self, node, class_name, used_queues):
-        """Generates the C++ class contents for a single root process."""
+        """Generates the C++ class contents and fills the class constructor with initialization logic."""
         class_decls = []
+        ctor_actions = []  # <--- NEW: Accumulator for boot-up/initialization code
+        
         states = node.findall("State")
         sub_procs = node.findall("Process")
         ports = node.findall("Port")
@@ -140,7 +151,7 @@ class CodeGenerator:
         
         body = []
         
-        # READ PHASE: FreeRTOS non-blocking Queue read (Tick timeout = 0)
+        # READ PHASE
         for p in ports:
             if p.get("direction") == "IN" and p.get("id") in self.wire_vars:
                 q_handle = self.wire_vars[p.get("id")]
@@ -149,6 +160,7 @@ class CodeGenerator:
                 body.append(f"            xQueueReceive({q_handle}, (void *)&{p_label}, 0);")
                 body.append(f"        }}")
 
+        # Action Phase
         action_tag = node.find("Action")
         proc_action_text = action_tag.text if action_tag is not None else ""
         if proc_action_text and proc_action_text.strip():
@@ -164,11 +176,12 @@ class CodeGenerator:
         if states:
             class_decls.append(f"int {class_name}_T = 0;")
             body.append(f"        static int T = 0;\n")
-            fsm_code = self.process_fsm_recursive(node, class_name, class_decls, "        ")
+            # PASS THE REF: Send ctor_actions list to the FSM parser layer
+            fsm_code = self.process_fsm_recursive(node, class_name, class_decls, ctor_actions, "        ")
             body.extend(fsm_code)
             body.append(f"        {class_name}_T += TIME_QUANTA;")
         
-        # WRITE PHASE: FreeRTOS non-blocking Queue write
+        # WRITE PHASE
         for p in ports:
             if p.get("direction") == "OUT" and p.get("id") in self.wire_vars:
                 q_handle = self.wire_vars[p.get("id")]
@@ -182,7 +195,13 @@ class CodeGenerator:
         for decl in class_decls:
             lines.append(f"    {decl}")
         lines.append("\npublic:")
-        lines.append(f"    {class_name}() {{}}")
+        
+        # FIXED: The constructor now populates custom initial script commands!
+        lines.append(f"    {class_name}() {{")
+        for action in ctor_actions:
+            lines.append(f"        {action}")
+        lines.append("    }")
+        
         lines.append("    void step() {")
         lines.extend(body)
         lines.append("    }")

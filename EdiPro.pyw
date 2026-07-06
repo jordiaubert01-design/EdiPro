@@ -7,23 +7,21 @@ import json
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QTableWidget, QTableWidgetItem, QHeaderView,
                              QPushButton, QMessageBox, QInputDialog, QHBoxLayout, QGridLayout, QHeaderView,
                              QFileDialog, QStatusBar, QDialog, QTabWidget, QLineEdit, QTextEdit,
-                             QListWidget, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox)
+                             QListWidget, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox, QTreeView)
 from PyQt6.QtGui import (QPainter, QColor, QPen, QBrush, QAction, QPainterPath, QPolygonF, QPixmap,
-                            QPainterPathStroker, QFont)
+                            QPainterPathStroker, QFont, QStandardItemModel, QStandardItem)
 from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice
 from PyQt6.QtSvg import QSvgRenderer
 from airium import Airium
 import edi_license
-import importlib.util  # <--- ADD THIS FOR DYNAMIC CODER LOADING
+import importlib.util  # FOR DYNAMIC CODER LOADING
 
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bouding box position
 #TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
 #TODO Selected theme should be checked
 #TODO Copy as image does not crop properly the image when zoon is not 1.0
-#TODO Library does not load correctly
 #TODO Accents al camp description fa petar
-#TODO Si no troba EL CODER.PY peta. Hauria de indicar que cal copiar el coder a la carpeta on es troba el diagrama
 #TODO Crash when cut a state with transitions, because the transition is not deleted, and then when you try to edit the transition properties it crashes because the state does not exist anymore. Possible solution: when deleting a node, also delete all transitions and connections related to that node (i.e. where start_id or end_id matches the node id)
 
 #------ NEW FEATURES
@@ -446,6 +444,18 @@ class TransitionPropertiesDialog(QDialog):
         layout = QVBoxLayout(self)
         form_layout = QFormLayout()
 
+        # --- NEW: Non-editable Source and Target IDs ---
+        self.start_id_edit = QLineEdit(transition.start_id)
+        self.start_id_edit.setReadOnly(False)
+        self.start_id_edit.setStyleSheet("background-color: transparent; color: #6b7280; font-family: 'Consolas';")
+        
+        self.end_id_edit = QLineEdit(transition.end_id)
+        self.end_id_edit.setReadOnly(False)
+        self.end_id_edit.setStyleSheet("background-color: transparent; color: #6b7280; font-family: 'Consolas';")
+
+        form_layout.addRow("Source State ID:", self.start_id_edit)
+        form_layout.addRow("Target State ID:", self.end_id_edit)
+
         # Input fields
         self.label_edit = QLineEdit(transition.label)
         self.cond_edit = QLineEdit(transition.condition)
@@ -472,7 +482,9 @@ class TransitionPropertiesDialog(QDialog):
         return {
             "label": self.label_edit.text(),
             "condition": self.cond_edit.text(),
-            "action": self.action_edit.toPlainText()
+            "action": self.action_edit.toPlainText(),
+            "start_id": self.start_id_edit.text().strip(),
+            "end_id": self.end_id_edit.text().strip(),
         }
 
 class AboutDialog(QDialog):
@@ -516,6 +528,14 @@ class NodePropertiesDialog(QDialog):
         # --- Tab 1: General Info ---
         self.tab_general = QWidget()
         gen_layout = QFormLayout(self.tab_general)
+
+        # --- Non-editable Unique ID field ---
+        self.id_edit = QLineEdit(node.id)
+        self.id_edit.setReadOnly(True)
+        # Optional: Give it a slight gray background to visually signal it's read-only
+        self.id_edit.setStyleSheet("background-color: transparent; color: #6b7280; font-family: 'Consolas';")
+        gen_layout.addRow("ID:", self.id_edit)
+
         self.label_edit = QLineEdit(node.label)
         gen_layout.addRow("Name:", self.label_edit)
         self.calc_edit = QLineEdit(node.calculator)
@@ -530,13 +550,14 @@ class NodePropertiesDialog(QDialog):
         elif node.n_type == "State":
             self.action_edit = QTextEdit()
             self.action_edit.setPlainText(node.action) # Preserves \n explicitly
-            self.action_edit.setFont(QFont("Courier New", 10)) # <--- Add this
+            self.action_edit.setFont(QFont("Courier New", 10))
             gen_layout.addRow("Action:", self.action_edit)
             self.initial_check = QCheckBox("Initial")
             self.initial_check.setChecked(node.initial)
             gen_layout.addRow("Initial:", self.initial_check)
             self.init_action = QTextEdit(node.init_action)
-            self.init_action.setFont(QFont("Courier New", 10)) # <--- Add this
+            self.init_action.setPlainText(node.init_action) # Preserves \n explicitly
+            self.init_action.setFont(QFont("Courier New", 10))
             gen_layout.addRow("Init Action:", self.init_action)
         elif node.n_type == "Process":
             self.action_edit = QTextEdit()
@@ -1057,7 +1078,6 @@ class DrawingCanvas(QWidget):
             hit_path = stroker.createStroke(path)
             
             if hit_path.contains(pos):
-#                 print("hit connection")
                 return conn
 
         return None
@@ -1081,6 +1101,9 @@ class DrawingCanvas(QWidget):
                 transition.label = data["label"]
                 transition.condition = data["condition"]
                 transition.action = data["action"]
+                transition.start_id = data["start_id"]
+                transition.end_id = data["end_id"]
+
                 self.status_callback(f"Updated transition: {transition.label}")
                 self.update()
             
@@ -1701,7 +1724,7 @@ class MainWindow(QMainWindow):
         #sidebar_layout.
         # 2. Setup the Canvas
         self.canvas = DrawingCanvas(self.status_bar.showMessage)
-        self.canvas.root_container.attributes.append(Attribute("Coder","PyCoder.py"))
+        self.canvas.root_container.attributes.append(Attribute("Coder","EdiCoder.py"))
         self.canvas.root_container.attributes.append(Attribute("Author",os.getlogin()))
 
         # Add widgets to the splitter instead of the layout directly
@@ -1953,13 +1976,6 @@ class MainWindow(QMainWindow):
         if visible:
             # Restore a reasonable size if it was collapsed
             self.splitter.setSizes([800, 200])
-
-    def code_gen_old(self):
-        self.file_save()
-        generator = EdiCoderRTOS.CodeGenerator()
-        local_path = os.path.dirname(self.path)
-        generator.generate(self.path, "src_generated")
-        self.status_bar.showMessage(f"Code Generation completed. Check 'src_generated' folder in {local_path}")
 
     def code_gen(self):
         self.file_save()
@@ -2228,6 +2244,8 @@ class MainWindow(QMainWindow):
                 action_el.text = node.action # Element text preserves newlines better than attributes
                 n_el.set("initial", "1" if node.initial else "0")
                 n_el.set("init_action", node.init_action)
+                init_action_el = ET.SubElement(n_el, "InitAction")
+                init_action_el.text = node.init_action # Element text preserves newlines better than attributes
 
             if node.n_type == "SvgNode":
                 n_el.set("filename", node.filename)
@@ -2268,7 +2286,9 @@ class MainWindow(QMainWindow):
     def parse_recursive(self, el, p=None):
 
         # PARSE CURRENT NODE
-        
+        if p is None:
+            p = Node(QRectF(0, 0, 0, 0), "LibraryRoot")
+
         # Restore common attributes
         p.id = el.get("id", str(uuid.uuid4()))
         p.label = el.get("label")
@@ -2317,7 +2337,12 @@ class MainWindow(QMainWindow):
                     action_tag = n_el.find("Action")
                     node.action = action_tag.text
                     node.initial = True if n_el.get("initial")=="1" else False
-                    node.init_action = n_el.get("init_action", "")
+                    init_action_tag = n_el.find("InitAction")
+                    if init_action_tag is None:
+                        #if not found, check old style, as attribute
+                        init_action_tag = n_el.get("init_action")
+                    node.init_action = init_action_tag.text if init_action_tag is not None else ""
+                    
                 elif tag == "Port":
                     node.direction = n_el.get("direction", "IN")
                     node.n_class = n_el.get("class", "int")
