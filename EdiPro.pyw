@@ -41,6 +41,8 @@ HANDLE_SIZE = 6.0
 EXPIRATION_DATE = datetime.date(2026,12,31) # Defines expiration date, to disable Saving after that time
 show_calculator = False 
 
+# Object classes of Edi Diagrams
+
 class Attribute:
     def __init__(self, name, value=""):
         self.name = name
@@ -667,7 +669,7 @@ class DrawingCanvas(QWidget):
     def __init__(self, status_callback):
         super().__init__()
         self.status_callback = status_callback
-        self.theme = EdiStyle(theme_path="theme.css")
+        self.theme = EdiStyle(theme_path="themes.json")
         self.init()
     
     def init(self):
@@ -722,11 +724,12 @@ class DrawingCanvas(QWidget):
             return
 
         # Move current state to redo stack before restoring old state
+        current_parent_id = self.current_parent.id
         self.redo_stack.append(copy.deepcopy(self.root_container))
         self.root_container = self.undo_stack.pop()
         
         # Restore the current_parent reference (must find the same node in the new tree)
-        self.restore_parent_context()
+        self.restore_parent_context(current_parent_id)
         self.update()
         self.status_callback("Undo performed.")
 
@@ -736,17 +739,30 @@ class DrawingCanvas(QWidget):
             return
 
         # Move current state back to undo stack
+        current_parent_id = self.current_parent.id
         self.undo_stack.append(copy.deepcopy(self.root_container))
         self.root_container = self.redo_stack.pop()
         
-        self.restore_parent_context()
+        self.restore_parent_context(current_parent_id)
         self.update()
         self.status_callback("Redo performed.")
 
-    def restore_parent_context(self):
+    def restore_parent_context(self, parent_id):
         """Ensures the view stays in the same subsystem after state restoration[cite: 171]."""
-        # Simple implementation: go back to root if the parent is lost
-        self.current_parent = self.root_container
+        def find_node(node):
+            if node.id == parent_id:
+                return node
+            for child in node.children:
+                match = find_node(child)
+                if match is not None:
+                    return match
+            return None
+
+        restored_parent = find_node(self.root_container)
+        if restored_parent is not None:
+            self.current_parent = restored_parent
+        else:
+            self.current_parent = self.root_container
         
     def get_port_at_pos(self, pos):   # Returns the port that is in 'pos' position coordinates
         '''Gets the port and also register that is in a certain position'''
@@ -2547,9 +2563,9 @@ class MainWindow(QMainWindow):
         
     def closeEvent(self, event):
         """Overrides the default close event to check for unsaved changes."""
-        # You could implement a 'self.is_modified' flag that turns True 
-        # whenever save_snapshot() is called on the canvas.
         
+        self.prefs.save()
+
         if self.canvas.modified == False:
             event.accept()  # Close without saving
             return
@@ -2561,8 +2577,6 @@ class MainWindow(QMainWindow):
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Save
         )
-
-        self.prefs.save()
 
         if reply == QMessageBox.StandardButton.Save:
             self.file_save()
