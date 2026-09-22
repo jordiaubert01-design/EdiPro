@@ -1,4 +1,4 @@
-import sys, os, math, base64, uuid, random
+import sys, os, math, base64, uuid, random, shutil
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 import datetime
@@ -17,17 +17,23 @@ import edi_license
 import importlib.util  # FOR DYNAMIC CODER LOADING
 
 #----- ISSUES
-#TODO In miniature, wire input_and output ports from the bouding box position
+#TODO In miniature, wire input_and output ports from the bounding box position
 #TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
 #TODO Selected theme should be checked
 #TODO Copy as image does not crop properly the image when zoon is not 1.0
 #TODO Accents al camp description fa petar
 #TODO Crash when cut a state with transitions, because the transition is not deleted, and then when you try to edit the transition properties it crashes because the state does not exist anymore. Possible solution: when deleting a node, also delete all transitions and connections related to that node (i.e. where start_id or end_id matches the node id)
+#TODO When Undo, keep current parent, so that if you are inside a subsystem, you stay inside the same subsystem after undo
+#TODO When zooming, focus on pointer, not on coordinate (0,0)
 
 #------ NEW FEATURES
 #TODO Diagram tree shown in left, similar to CATIA (overlayed) or MindMap view of tree structure, with TAB key
 #TODO Multiple selection
 #TODO Change color and thickness of any block/connection/etc.
+
+#-----DONE
+#TODO When exported to HTML, export minatures as well
+#TODO In HTML export: export details in main system level
 
 
 VERSION = 0.7
@@ -2050,6 +2056,8 @@ class MainWindow(QMainWindow):
             
             for child in parent_node.children:
                 child.draw(painter, self.canvas.theme, False)
+                if child.children:
+                    self.canvas.draw_miniature(painter, child)
             painter.end()
 
             buffer = QBuffer()
@@ -2068,65 +2076,124 @@ class MainWindow(QMainWindow):
                             build_toc(sub)
                             
         def render_level_content(node, depth=0):
-            """Recursive function to render HTML content for each subsystem."""
+            """Recursive function to render HTML content and detail tables for each level."""
             with a.div(id=f"section-{node.id}", klass="level-section"):
-                # Use explicit h2 tag for the subsystem name
-                a.h2(_t=f"Subsystem: {node.label}")
+                title_prefix = "Root System" if node.parent is None else "Subsystem"
+                a.h2(_t=f"{title_prefix}: {node.label}")
                 
-                # Wrap description in a paragraph tag
                 desc = node.description if node.description else "No description available."
-                action = node.action
+                action = getattr(node, 'action', '')
                 a.p(_t=f"Description: {desc}")
-                a.p(_t=f"Action: ")
-                a.p(_t=f"{action}", klass="code-text")
+                if action and action.strip():
+                    a.p(_t="Continuous Action Logic:")
+                    a.p(_t=f"{action}", klass="code-text")
 
                 if node.children:
                     img_data = get_level_image_b64(node)
                     with a.div(klass="diagram-wrapper"):
                         a.img(src=f"data:image/png;base64,{img_data}", alt=f"{node.label} diagram")
 
-                # Ports Section
+                # 1. Interface Ports Section
                 ports = [n for n in node.children if n.n_type == "Port"]
                 if ports:
-                    a.h3(_t="Interface Definition (Ports)") # Explicit header
+                    a.h3(_t="Interface Definition (Ports)")
                     with a.table(klass="report-table"):
                         with a.tr():
-                            a.th(_t="Direction"); a.th(_t="Port Name"); a.th(_t="Type"); a.th(_t="Description"); 
+                            a.th(_t="Direction"); a.th(_t="Port Name"); a.th(_t="Type"); a.th(_t="Value"); a.th(_t="Description")
                         for p in ports:
                             with a.tr():
-                                a.td(_t=p.direction); a.td(_t=p.label); a.td(_t=getattr(p, 'n_class', 'N/A'))
+                                a.td(_t=p.direction)
+                                a.td(_t=p.label)
+                                a.td(_t=getattr(p, 'n_class', 'N/A'))
+                                a.td(_t=str(getattr(p, 'value', 0)))
                                 a.td(_t=p.description)
 
-                # State Machine Section
-                states = [n for n in node.children if n.n_type == "State"]
-                if states:
-                    a.h3(_t="State Machine Logic") # Explicit header
+                # 2. Registers Section
+                registers = [n for n in node.children if n.n_type == "Register"]
+                if registers:
+                    a.h3(_t="Internal Registers")
                     with a.table(klass="report-table"):
                         with a.tr():
-                            a.th(_t="State"); a.th(_t="Action Script"); a.th(_t="Initial"); a.th(_t="Description")
+                            a.th(_t="Register Name"); a.th(_t="Type"); a.th(_t="Value"); a.th(_t="Description")
+                        for r in registers:
+                            with a.tr():
+                                a.td(_t=r.label)
+                                a.td(_t=getattr(r, 'n_class', 'N/A'))
+                                a.td(_t=str(getattr(r, 'value', 0)))
+                                a.td(_t=r.description)
+
+                # 3. State Machine Section
+                states = [n for n in node.children if n.n_type == "State"]
+                if states:
+                    a.h3(_t="State Machine Logic")
+                    with a.table(klass="report-table"):
+                        with a.tr():
+                            a.th(_t="State"); a.th(_t="Action Script"); a.th(_t="Initial"); a.th(_t="Init Action"); a.th(_t="Description")
                         for s in states:
                             with a.tr():
                                 a.td(_t=s.label)
-                                # Using a.pre() or a.code() ensures the text inside is rendered
                                 with a.td(klass="code-text"):
-                                    a(s.action) 
+                                    a(s.action if s.action else "")
                                 a.td(_t="Yes" if s.initial else "No")
+                                with a.td(klass="code-text"):
+                                    a(getattr(s, 'init_action', '') if getattr(s, 'init_action', '') else "")
                                 a.td(_t=s.description)
-                #TODO Print html for Transitions
-                                
+
+                # 4. Transitions Section
+                if node.transitions:
+                    a.h3(_t="Transitions")
+                    id_map = {child.id: child.label for child in node.children}
+                    with a.table(klass="report-table"):
+                        with a.tr():
+                            a.th(_t="Label"); a.th(_t="Source State"); a.th(_t="Target State"); a.th(_t="Condition"); a.th(_t="Action")
+                        for tr in node.transitions:
+                            src_label = id_map.get(tr.start_id, tr.start_id)
+                            tgt_label = id_map.get(tr.end_id, tr.end_id)
+                            with a.tr():
+                                a.td(_t=tr.label)
+                                a.td(_t=src_label)
+                                a.td(_t=tgt_label)
+                                with a.td(klass="code-text"):
+                                    a(tr.condition if tr.condition else "")
+                                with a.td(klass="code-text"):
+                                    a(tr.action if tr.action else "")
+
+                # 5. Inter-component Connections Section
+                if node.connections:
+                    a.h3(_t="Signal Connections")
+                    
+                    def resolve_endpoint(endpoint_id):
+                        for child in node.children:
+                            if child.id == endpoint_id:
+                                return child.label
+                            for sub in child.children:
+                                if sub.id == endpoint_id:
+                                    return f"{child.label}.{sub.label}"
+                        return endpoint_id
+
+                    with a.table(klass="report-table"):
+                        with a.tr():
+                            a.th(_t="Source Component / Port"); a.th(_t="Target Component / Port")
+                        for conn in node.connections:
+                            src = resolve_endpoint(conn.start_id)
+                            tgt = resolve_endpoint(conn.end_id)
+                            with a.tr():
+                                a.td(_t=src)
+                                a.td(_t=tgt)
+
                 a.a(_t="↑ Back to Table of Contents", href="#toc", klass="back-link")
 
-                # Recursive call with synchronized name
+                # Recursive call for sub-processes
                 for child in node.children:
-                    if child.n_type in {"Process", "State"} and child.children:
+                    if child.n_type == "Process":
                         render_level_content(child, depth + 1)
 
-        # Generate HTML Structure
+        # Generate HTML Document
         a('<!DOCTYPE html>')
         with a.html():
             with a.head():
                 a.meta(charset="utf-8")
-                a.title(_t="Edi System Documentation}")
+                a.title(_t=f"Edi System Documentation - {self.canvas.root_container.label}")
                 with a.style():
                     a('''
                         body { font-family: 'Segoe UI', sans-serif; padding: 40px; color: #333; line-height: 1.6; }
@@ -2141,17 +2208,16 @@ class MainWindow(QMainWindow):
                     ''')
 
             with a.body():
-                a.h1(_t = f"Edi System : {self.canvas.root_container.label}")
+                a.h1(_t=f"Edi System : {self.canvas.root_container.label}")
                 with a.div(id="toc"):
                     a.h2(_t="Table of Contents")
                     with a.ul():
                         build_toc(self.canvas.root_container)
-                a.p(_t=self.canvas.root_container.description)
-#                 with a.h3():
-#                     a(self.canvas.root_container.label)
+                
+                # Render full documentation content starting at root
                 render_level_content(self.canvas.root_container)
 
-        # html File Save
+        # Write to HTML File
         if path:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(str(a))
@@ -2278,6 +2344,11 @@ class MainWindow(QMainWindow):
         root = ET.Element("EdiDiagram")
         build(root, self.canvas.root_container)
 
+        # keep current file and rename as .bak
+        if os.path.exists(self.path):
+            shutil.copy(self.path, self.path + ".backup")
+
+        # save the new diagram
         with open(self.path, "w") as f:
             f.write(minidom.parseString(ET.tostring(root)).toprettyxml(indent="  "))
         self.status_bar.showMessage(f"Diagram saved to {self.path}", 3000)
