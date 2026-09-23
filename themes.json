@@ -5,8 +5,9 @@
         "Process": { "brush_color": [250, 250, 250, 220], "pen_color": [0, 10, 0], "rounding": 3 },
 		"Port": {"brush_color": [255, 255, 255, 255], "pen_color": [0, 100, 0]},
 		"Register": {"brush_color": [255, 255, 255], "pen_color": "#1a5a7a"},
-		"Connection": {"pen_color": [0, 0, 200]},
-		"Transition": {"pen_color": [0, 50, 200]}
+		"Connection": {"pen_color": [0, 0, 200] },
+		"Transition": {"pen_color": [0, 50, 200]},
+		"Text" : {"pen_color": [220, 220, 220]  }
     },
     "Midnight Dark": {
         "Global": { "selection_color": "#e74c3c", "bg_color": [24, 42, 60], "path_color": [100, 100, 100], "port_size": 12 },
@@ -15,7 +16,8 @@
 		"Port": {"brush_color": [200, 200, 200, 50], "pen_color": [150, 150, 150]},
 		"Register": {"pen_color": "#1a5a7a", "brush_color": [255, 255, 255]},
 		"Connection": {"pen_color": [100, 100, 100]},
-		"Transition": {"pen_color": [230, 255, 255]}
+		"Transition": {"pen_color": [230, 255, 255]},
+		"Text" : {"pen_color": [255, 0, 0]  }
 	},
     "High Contrast": {
         "Global": { "selection_color": "#fcfcfc", "bg_color": [0, 0, 0], "path_color": [0, 0, 0], "port_size": 12 },
@@ -24,6 +26,7 @@
 		"Port": {"brush_color": [200, 200, 200, 255], "pen_color": [150, 150, 150]},
 		"Register": {"pen_color": "#1a5a7a", "brush_color": [255, 255, 255]},
 		"Connection": {"pen_color": [200, 255, 200]},
-		"Transition": {"pen_color": [200, 200, 255]}
+		"Transition": {"pen_color": [200, 200, 255]},
+		"Text" : {"pen_color": [255, 0, 0]  }
     }
 }

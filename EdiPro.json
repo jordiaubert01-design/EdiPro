@@ -1,4 +1,6 @@
 {
-  "Theme": "Classic",
-  "Coder": "EdiCoder.py"
+  "Theme": "High Contrast",
+  "Coder": "EdiCoder.py",
+  "Autoload": "Yes",
+  "Recent": "C:/Users/IDJA01/Dropbox/Jordi/Programacio/EdiPro/diagram.xdi"
 }

@@ -10,7 +10,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QT
                              QListWidget, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox, QTreeView)
 from PyQt6.QtGui import (QPainter, QColor, QPen, QBrush, QAction, QPainterPath, QPolygonF, QPixmap,
                             QPainterPathStroker, QFont, QStandardItemModel, QStandardItem)
-from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice
+from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice, pyqtSignal
 from PyQt6.QtSvg import QSvgRenderer
 from airium import Airium
 import edi_license
@@ -19,22 +19,25 @@ import importlib.util  # FOR DYNAMIC CODER LOADING
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bounding box position
 #TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
-#TODO Selected theme should be checked
-#TODO Copy as image does not crop properly the image when zoon is not 1.0
-#TODO Accents al camp description fa petar
-#TODO Crash when cut a state with transitions, because the transition is not deleted, and then when you try to edit the transition properties it crashes because the state does not exist anymore. Possible solution: when deleting a node, also delete all transitions and connections related to that node (i.e. where start_id or end_id matches the node id)
+#TODO Copy as image does not crop properly the image when zoom is not 1.0
 #TODO When Undo, keep current parent, so that if you are inside a subsystem, you stay inside the same subsystem after undo
-#TODO When zooming, focus on pointer, not on coordinate (0,0)
 
 #------ NEW FEATURES
-#TODO Diagram tree shown in left, similar to CATIA (overlayed) or MindMap view of tree structure, with TAB key
 #TODO Multiple selection
 #TODO Change color and thickness of any block/connection/etc.
+#TODO Selected theme should be checked
+#TODO Transition condition admit multiple lines
+#TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
 #TODO In HTML export: export details in main system level
-
+#TODO Add treeview in left sidebar showing the structure of the diagram
+#TODO Accents al camp description fa petar
+#TODO Crash when cut a state with transitions, because the transition is not deleted, and then when you try to edit the transition properties it crashes because the state does not exist anymore. Possible solution: when deleting a node, also delete all transitions and connections related to that node (i.e. where start_id or end_id matches the node id)
+#TODO Text note color is default Windows theme, not selected Theme
+#TODO When zooming, focus on pointer, not on coordinate (0,0)
+#TODO Diagram Tree is not updated when diagram is updated (e.g. adding new state)
 
 VERSION = 0.7
 HANDLE_SIZE = 6.0
@@ -409,6 +412,7 @@ class Text(Node):
         self.n_type = "Text"
 
     def draw(self, painter, theme, is_selected=False):
+        painter.setPen(theme.get_pen("Text"))
         painter.drawText(self.rect, Qt.AlignmentFlag.AlignCenter, self.description)
         super().draw(painter, is_selected)
 
@@ -466,11 +470,14 @@ class TransitionPropertiesDialog(QDialog):
 
         # Input fields
         self.label_edit = QLineEdit(transition.label)
-        self.cond_edit = QLineEdit(transition.condition)
-        self.cond_edit.setFont(QFont("Courier New", 10)) # <--- Add this
+        self.cond_edit = QTextEdit(transition.condition)
+        self.cond_edit.setPlainText(transition.condition) # Preserves \n explicitly
+        self.cond_edit.setFixedHeight(60)
+        self.cond_edit.setFont(QFont("Courier New", 10))
         self.action_edit = QTextEdit(transition.action)
+        self.action_edit.setPlainText(transition.action) # Preserves \n explicitly
         self.action_edit.setFixedHeight(60)
-        self.action_edit.setFont(QFont("Courier New", 10)) # <--- Add this
+        self.action_edit.setFont(QFont("Courier New", 10))
 
         form_layout.addRow("Label:", self.label_edit)
         form_layout.addRow("Condition:", self.cond_edit)
@@ -489,7 +496,7 @@ class TransitionPropertiesDialog(QDialog):
         """Returns the updated strings for the transition."""
         return {
             "label": self.label_edit.text(),
-            "condition": self.cond_edit.text(),
+            "condition": self.cond_edit.toPlainText(),
             "action": self.action_edit.toPlainText(),
             "start_id": self.start_id_edit.text().strip(),
             "end_id": self.end_id_edit.text().strip(),
@@ -666,6 +673,9 @@ class NodePropertiesDialog(QDialog):
         return data
     
 class DrawingCanvas(QWidget):
+
+    structure_changed = pyqtSignal()  # <--- Signal emitted on diagram structural changes
+
     def __init__(self, status_callback):
         super().__init__()
         self.status_callback = status_callback
@@ -956,13 +966,13 @@ class DrawingCanvas(QWidget):
         # These constants should match the drawing offsets in draw_transitions 
         font_metrics = self.fontMetrics()
         
-        # Calculate individual line widths 
-        w1 = font_metrics.horizontalAdvance(f"{transition.label}")
-        w2 = font_metrics.horizontalAdvance(f"[{transition.condition}]")
-        w3 = font_metrics.horizontalAdvance(f"{transition.action}")
-        
-        max_w = max(w1, w2, w3)
-        total_h = 30  # Three lines of text with 10px vertical offset each 
+        condition_lines = transition.condition.splitlines() or [""]
+        action_lines = transition.action.splitlines() or [""]
+        text_lines = [transition.label]
+        text_lines.extend(f"[{line}]" for line in condition_lines)
+        text_lines.extend(action_lines)
+        max_w = max(font_metrics.horizontalAdvance(line) for line in text_lines)
+        total_h = len(text_lines) * font_metrics.lineSpacing()
         
         # The text is drawn starting from 'cp' downwards 
         # We add a small margin for easier selection
@@ -1002,9 +1012,15 @@ class DrawingCanvas(QWidget):
             painter.drawPolygon(QPolygonF([p_edge, ap1, ap2]))
                             
             # 6. Draw Labels
-            painter.drawText(cp, f"{tr.label}")
-            painter.drawText(cp + QPointF(0,10), f"[{tr.condition}]")
-            painter.drawText(cp + QPointF(0,20), f"{tr.action}")
+            font_metrics = painter.fontMetrics()
+            text_lines = [tr.label]
+            text_lines.extend(f"[{line}]" for line in (tr.condition.splitlines() or [""]))
+            text_lines.extend(tr.action.splitlines() or [""])
+            text_rect = QRectF(cp.x(), cp.y() - font_metrics.ascent(),
+                               max(font_metrics.horizontalAdvance(line) for line in text_lines) + 5,
+                               len(text_lines) * font_metrics.lineSpacing())
+            painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                             "\n".join(text_lines))
             
         painter.restore()        
 
@@ -1128,6 +1144,7 @@ class DrawingCanvas(QWidget):
 
                 self.status_callback(f"Updated transition: {transition.label}")
                 self.update()
+                self.structure_changed.emit()
             
     def open_properties_dialog(self, node):
         dialog = NodePropertiesDialog(node)
@@ -1150,7 +1167,8 @@ class DrawingCanvas(QWidget):
                 node.n_class = data["class"]
             self.status_callback(f"Updated properties for {node.label}")
             self.update()
-                
+            self.structure_changed.emit()
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -1178,7 +1196,6 @@ class DrawingCanvas(QWidget):
         while curr:
             path = curr.label + ">>" + path
             curr = curr.parent
-        #painter.setPen(Qt.GlobalColor.gray)
         painter.setPen(self.theme.get_color("Global","path_color"))
         painter.drawText(15, 25, f">> {path}")
 
@@ -1210,6 +1227,7 @@ class DrawingCanvas(QWidget):
                         self.transition_mode = False
                         self.first_port_data = None
                     self.update()
+                    self.structure_changed.emit()
                     return
         
         # 2. --- Connection Mode Logic ---
@@ -1237,6 +1255,7 @@ class DrawingCanvas(QWidget):
                         self.first_port = None
                 
                 self.update()
+                self.structure_changed.emit()
                 return # Important: exit so we don't trigger node selection logic
 
         # 3. --- Handle Resizing (Check handles of the currently selected state/node) ---
@@ -1261,6 +1280,7 @@ class DrawingCanvas(QWidget):
                     self.is_dragging = True
                     self.drag_offset = pos - self.active_list[i].rect.topLeft()
                 self.update()
+                self.structure_changed.emit()
                 return
 
         # 5. Check for Transition Selection
@@ -1388,9 +1408,9 @@ class DrawingCanvas(QWidget):
     def wheelEvent(self, event):
         angle = event.angleDelta().y()
         if angle > 0:
-            self.zoom *= 1.1
-        else:
-            self.zoom /= 1.1
+            self.zoom_at(1.1, event.position())
+        elif angle < 0:
+            self.zoom_at(1.0 / 1.1, event.position())
         self.status_callback(f"Zoom{self.zoom}")
         self.update()
 
@@ -1402,6 +1422,7 @@ class DrawingCanvas(QWidget):
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
+        self.structure_changed.emit()
 
     def add_textnote(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
@@ -1410,6 +1431,7 @@ class DrawingCanvas(QWidget):
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
+        self.structure_changed.emit()
 
     def add_svg(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
@@ -1420,6 +1442,7 @@ class DrawingCanvas(QWidget):
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
+        self.structure_changed.emit()
 
     def add_state(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
@@ -1438,7 +1461,8 @@ class DrawingCanvas(QWidget):
         self.current_parent.children.append(new_state)
         self.status_callback(f"Created {new_state.label} inside {self.current_parent.label}")
         self.update()
-
+        self.structure_changed.emit()
+        
     def add_in_port(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
         # Check if we are actually inside a node (the "opened" node)
@@ -1454,7 +1478,8 @@ class DrawingCanvas(QWidget):
         self.current_parent.children.append(new_port)
         self.status_callback(f"Created {new_port.label} inside {self.current_parent.label}")
         self.update()
-    
+        self.structure_changed.emit()
+        
     def add_out_port(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
         # Check if we are actually inside a node (the "opened" node)
@@ -1470,6 +1495,7 @@ class DrawingCanvas(QWidget):
         self.current_parent.children.append(new_port)
         self.status_callback(f"Created {new_port.label} inside {self.current_parent.label}")
         self.update()
+        self.structure_changed.emit()
 
     def add_register(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
@@ -1487,6 +1513,7 @@ class DrawingCanvas(QWidget):
         self.current_parent.children.append(new_reg)
         self.status_callback(f"Created {new_reg.label} inside {self.current_parent.label}")
         self.update()
+        self.structure_changed.emit()
 
     def add_transition(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
@@ -1500,6 +1527,7 @@ class DrawingCanvas(QWidget):
         self.connection_mode = False
         self.first_port_data = None # Reset partial selection
         self.status_callback("Transition Mode: Click the source state.")
+        self.structure_changed.emit()
         
     def start_connection(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
@@ -1591,11 +1619,13 @@ class DrawingCanvas(QWidget):
         self.active_list.append(new_node)
         #self.selected_node_index = ???
         self.update()
+        self.structure_changed.emit()
 
     def cut(self):
         self.copy()
         self.delete()
         self.update()
+        self.structure_changed.emit()
 
     def delete_connection_recursively(self, node, id):
         #print(f"checking {id} in {node.id}")
@@ -1671,6 +1701,7 @@ class DrawingCanvas(QWidget):
             self.selected_transition = None
 
         self.update()
+        self.structure_changed.emit()
 
     def connection_node(self):
         if self.selected_node_index is not None:
@@ -1685,12 +1716,32 @@ class DrawingCanvas(QWidget):
             self.status_callback(f"Left {old_name}")
             self.update()
 
+    def zoom_at(self, factor, focus_pos=None):
+        """Zooms by a given factor keeping focus_pos (screen coords) fixed in place."""
+        if focus_pos is None:
+            # Default to center of canvas widget if no focus position is given
+            focus_pos = QPointF(self.width() / 2.0, self.height() / 2.0)
+
+        # 1. World position under the pointer BEFORE zooming
+        world_pos_before = focus_pos / self.zoom - self.pan
+
+        # 2. Update the zoom level
+        self.zoom *= factor
+
+        # 3. Adjust pan so world_pos_before stays anchored under focus_pos
+        self.pan = focus_pos / self.zoom - world_pos_before
+
+        self.status_callback(f"Zoom: {self.zoom:.2f}")
+        self.update()
+
 class Preferences:
     def __init__(self, filename="edipro.json"):
         self.filename = filename
         self.data = {
             "Theme": "Classic",
-            "Coder": "EdiCoder.py"
+            "Coder": "EdiCoder.py",
+            "Autoload": "Yes",
+            "Recent": ""
         }
         self.load()
 
@@ -1701,6 +1752,9 @@ class Preferences:
                     self.data = json.load(f)
             except Exception as e:
                 print(f"Error loading preferences: {e}")
+
+    def set_recent(self, new_recent):
+            self.data["Recent"] = new_recent
 
     def save(self):
         try:
@@ -1729,7 +1783,22 @@ class MainWindow(QMainWindow):
         # Create the splitter
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
 
-        # 1. Setup the Sidebar Widget
+        # --- 1. LEFT SIDEBAR: Diagram Tree Panel ---
+        self.left_panel = QWidget()
+        self.left_panel.setVisible(False)  # Hidden by default, toggled with Ctrl+T
+        left_layout = QVBoxLayout(self.left_panel)
+        left_layout.addWidget(QLabel("<b>Diagram Structure</b>"))
+
+        self.tree_view = QTreeView()
+        self.tree_view.setHeaderHidden(True)
+        self.tree_model = QStandardItemModel()
+        self.tree_view.setModel(self.tree_model)
+        self.tree_view.clicked.connect(self.on_tree_node_selected)
+        self.tree_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree_view.customContextMenuRequested.connect(self.on_tree_context_menu)
+        left_layout.addWidget(self.tree_view)
+
+        # --- 2. RIGHT SIDEBAR: Library Panel ---
         self.sidebar = QWidget()
         self.sidebar.setVisible(False)
 
@@ -1743,20 +1812,21 @@ class MainWindow(QMainWindow):
         self.btn_insert.clicked.connect(self.insert_from_library)
         sidebar_layout.addWidget(self.btn_insert)
         
-        #sidebar_layout.
         # 2. Setup the Canvas
         self.canvas = DrawingCanvas(self.status_bar.showMessage)
         self.canvas.root_container.attributes.append(Attribute("Coder","EdiCoder.py"))
         self.canvas.root_container.attributes.append(Attribute("Author",os.getlogin()))
+        self.canvas.structure_changed.connect(self.on_structure_changed)
 
         # Add widgets to the splitter instead of the layout directly
         # The order of adding determines the order of appearance (left to right)
+        self.splitter.addWidget(self.left_panel)
         self.splitter.addWidget(self.canvas)
         self.splitter.addWidget(self.sidebar)
 
         # Set initial sizes (Canvas gets more space than Library)
         # These values are weights; [800, 200] means 80% canvas, 20% library
-        self.splitter.setSizes([800, 200])
+        self.splitter.setSizes([200, 700, 200])
 
         # Add the splitter to the main layout
         main_layout.addWidget(self.splitter)
@@ -1768,7 +1838,10 @@ class MainWindow(QMainWindow):
         self.prefs = Preferences()
         saved_theme = self.prefs.data.get("Theme", "Classic")
         self.canvas.theme.set_theme(saved_theme)
-        
+        if (self.prefs.data.get("Autoload")=="Yes"):
+            filename = self.prefs.data.get("Recent","")
+            self.file_open(filename)
+
         # Check if there is an argument, which corresponds to file to be read
         if len(sys.argv) > 1:
             self.path = sys.argv[1]
@@ -1935,10 +2008,14 @@ class MainWindow(QMainWindow):
         show_calc.setShortcut("Ctrl+A")
         show_calc.triggered.connect(self.calc_show_action)
         show_calc.setChecked(False)  # Sidebar is visible by default
+        show_tree_act = QAction("Show Diagram &Tree", self, checkable=True)
+        show_tree_act.setShortcut("Ctrl+T")
+        show_tree_act.triggered.connect(self.toggle_tree_view)
         
         edit_menu.addAction(zoom_100)
         edit_menu.addAction(zoom_up)
         edit_menu.addAction(zoom_down)
+        edit_menu.addAction(show_tree_act)
         edit_menu.addAction(show_library)
         edit_menu.addAction(show_calc)
 
@@ -1977,12 +2054,12 @@ class MainWindow(QMainWindow):
         self.canvas.update()
 
     def zoom_in(self):
-        self.canvas.zoom *= 1.2
+        self.canvas.zoom_at(1.2)
         self.canvas.status_callback(f"Zoom{self.canvas.zoom}")
         self.canvas.update()
 
     def zoom_out(self):
-        self.canvas.zoom /= 1.2
+        self.canvas.zoom_at(1.0 / 1.2)
         self.canvas.status_callback(f"Zoom{self.canvas.zoom}")
         self.canvas.update()
 
@@ -1997,7 +2074,114 @@ class MainWindow(QMainWindow):
         # If using a QSplitter, you may want to refresh the sizes
         if visible:
             # Restore a reasonable size if it was collapsed
-            self.splitter.setSizes([800, 200])
+            self.splitter.setSizes([200, 700, 200])
+
+    def toggle_tree_view(self, visible):
+        """Toggles visibility of the left tree sidebar and refreshes its content."""
+        self.left_panel.setVisible(visible)
+        if visible:
+            self.populate_diagram_tree()
+            self.splitter.setSizes([200, 700, 200])
+
+    def refresh_tree(self):
+        self.tree_view.update()  # Ensure the tree view is updated after adding a new process
+
+    def populate_diagram_tree(self):
+        """Rebuilds the QTreeView model hierarchy from the diagram root container."""
+        self.tree_model.clear()
+        root_node = self.canvas.root_container
+
+        root_item = QStandardItem(f"Root: {root_node.label}")
+        root_item.setData(root_node, Qt.ItemDataRole.UserRole)
+        root_item.setEditable(False)
+        self.tree_model.appendRow(root_item)
+
+        self._build_tree_recursive(root_node, root_item)
+        self.tree_view.expandAll()
+
+    def _build_tree_recursive(self, parent_node, parent_item):
+        """Recursively parses processes, states, ports, registers, and transitions."""
+        # 1. Parse Child Nodes (Processes, States, Ports, Registers, etc.)
+        for child in parent_node.children:
+            item_text = f"[{child.n_type}] {child.label}" if hasattr(child, 'n_type') else child.label
+            child_item = QStandardItem(item_text)
+            child_item.setData(child, Qt.ItemDataRole.UserRole)
+            child_item.setEditable(False)
+            parent_item.appendRow(child_item)
+
+            # Recurse for nested subsystems/states
+            if hasattr(child, 'children') and child.children:
+                self._build_tree_recursive(child, child_item)
+
+        # 2. Parse Transitions in current scope
+        if hasattr(parent_node, 'transitions'):
+            for tr in parent_node.transitions:
+                tr_item = QStandardItem(f"Transition: {tr.label}")
+                tr_item.setData(tr, Qt.ItemDataRole.UserRole)
+                tr_item.setEditable(False)
+                parent_item.appendRow(tr_item)
+
+    def on_tree_context_menu(self, pos):
+        """Opens the properties dialog when right-clicking an item in the TreeView."""
+        index = self.tree_view.indexAt(pos)
+        if not index.isValid():
+            return
+
+        item = self.tree_model.itemFromIndex(index)
+        if not item:
+            return
+
+        element = item.data(Qt.ItemDataRole.UserRole)
+        if not element:
+            return
+
+        # 1. Right-clicked a Transition
+        if isinstance(element, Transition):
+            self.canvas.open_transition_dialog(element)
+
+        # 2. Right-clicked a Node (Process, State, Port, Register, Root container, etc.)
+        elif isinstance(element, Node):
+            self.canvas.open_properties_dialog(element)
+
+    def on_tree_node_selected(self, index):
+        """Navigates the canvas view context to the item clicked in the tree view."""
+        item = self.tree_model.itemFromIndex(index)
+        if not item:
+            return
+
+        element = item.data(Qt.ItemDataRole.UserRole)
+        if not element:
+            return
+
+        # Case A: Root Container Selected
+        if element == self.canvas.root_container:
+            self.canvas.current_parent = element
+            self.canvas.selected_node_index = None
+            self.canvas.selected_transition = None
+            self.canvas.selected_connection = None
+
+        # Case B: Transition Selected
+        elif isinstance(element, Transition):
+            if element.parent:
+                self.canvas.current_parent = element.parent
+            self.canvas.selected_node_index = None
+            self.canvas.selected_transition = element
+            self.canvas.selected_connection = None
+
+        # Case C: Process, State, Port, or Register Selected
+        elif hasattr(element, 'parent') and element.parent:
+            self.canvas.current_parent = element.parent
+            self.canvas.selected_transition = None
+            self.canvas.selected_connection = None
+
+            if element in element.parent.children:
+                self.canvas.selected_node_index = element.parent.children.index(element)
+            else:
+                self.canvas.selected_node_index = None
+
+        label_name = getattr(element, 'label', 'Selected Item')
+        self.status_bar.showMessage(f"Navigated to: {label_name}")
+        self.canvas.update()
 
     def code_gen(self):
         self.file_save()
@@ -2250,14 +2434,14 @@ class MainWindow(QMainWindow):
         self.canvas.open_properties_dialog(self.canvas.root_container)
 
     def undo(self):
-        #TODO Undo
         self.canvas.undo()
         self.update()
+        self.canvas.structure_changed.emit()
 
     def redo(self):
-        #TODO Redo
         self.update()
-
+        self.canvas.structure_changed.emit()
+        
     def file_new(self):
         """Resets the diagram to a blank state after user confirmation."""
         # 1. Ask for confirmation 
@@ -2282,6 +2466,7 @@ class MainWindow(QMainWindow):
                 self.canvas.redo_stack.clear()
             # 5. Refresh UI [cite: 109, 110]
             self.canvas.update()
+            self.populate_diagram_tree()
             self.status_bar.showMessage("New diagram created.", 3000)
 
     def file_save_as(self):
@@ -2343,12 +2528,16 @@ class MainWindow(QMainWindow):
                 
             # SAVE LOCAL TRANSITIONS
             for tr in node.transitions:
-                ET.SubElement(n_el, "Transition", {
+                transition_el = ET.SubElement(n_el, "Transition", {
                     "start_id": tr.start_id, "end_id": tr.end_id,
-                    "label": tr.label, "condition": tr.condition, "action": tr.action,
+                    "label": tr.label,
                     "x": str(int(tr.pivot_point.x())),
                     "y": str(int(tr.pivot_point.y()))
                 })
+                condition_el = ET.SubElement(transition_el, "Condition")
+                condition_el.text = tr.condition
+                action_el = ET.SubElement(transition_el, "Action")
+                action_el.text = tr.action
                 
             # SAVE LOCAL CONNECTIONS
             for con in node.connections:
@@ -2365,8 +2554,10 @@ class MainWindow(QMainWindow):
             shutil.copy(self.path, self.path + ".backup")
 
         # save the new diagram
-        with open(self.path, "w") as f:
-            f.write(minidom.parseString(ET.tostring(root)).toprettyxml(indent="  "))
+        xml_bytes = ET.tostring(root, encoding="utf-8")
+        pretty_bytes = minidom.parseString(xml_bytes).toprettyxml(indent="  ", encoding="utf-8")
+        with open(self.path, "wb") as f:
+            f.write(pretty_bytes)
         self.status_bar.showMessage(f"Diagram saved to {self.path}", 3000)
         self.canvas.modified = False
 
@@ -2442,9 +2633,13 @@ class MainWindow(QMainWindow):
                 # --- LOAD LOCAL WIRING ---
                 # Transitions
                 for tr_el in n_el.findall("Transition"):
+                    condition_el = tr_el.find("Condition")
+                    action_el = tr_el.find("Action")
                     tr = Transition(
                         tr_el.get("start_id"), tr_el.get("end_id"),
-                        tr_el.get("label"), tr_el.get("condition"), tr_el.get("action")
+                        tr_el.get("label"),
+                        condition_el.text if condition_el is not None and condition_el.text is not None else tr_el.get("condition", ""),
+                        action_el.text if action_el is not None and action_el.text is not None else tr_el.get("action", "")
                     )
                     tr.pivot_point = QPointF(int(tr_el.get("x")),int(tr_el.get("y")))
                     node.transitions.append(tr)
@@ -2488,7 +2683,8 @@ class MainWindow(QMainWindow):
             
             self.status_bar.showMessage(f"File {self.path} loaded successfully", 3000)
             self.canvas.update()
-            
+            self.populate_diagram_tree()
+
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Could not load XML: {e}")
             
@@ -2559,11 +2755,18 @@ class MainWindow(QMainWindow):
         template_node.parent = self.canvas.current_parent
         self.canvas.active_list.append(template_node)
         self.canvas.update()
+        self.populate_diagram_tree()
         self.status_bar.showMessage(f"Inserted {template_node.label}")
-        
+
+    def on_structure_changed(self):
+        """Refreshes the left tree view if it is currently visible."""
+        if self.left_panel.isVisible():
+            self.populate_diagram_tree()
+
     def closeEvent(self, event):
         """Overrides the default close event to check for unsaved changes."""
-        
+
+        self.prefs.set_recent(self.path)
         self.prefs.save()
 
         if self.canvas.modified == False:
