@@ -7,7 +7,7 @@
 		"Register": {"brush_color": [255, 255, 255], "pen_color": "#1a5a7a"},
 		"Connection": {"pen_color": [0, 0, 200] },
 		"Transition": {"pen_color": [0, 50, 200]},
-		"Text" : {"pen_color": [220, 220, 220]  }
+		"Text" : {"pen_color": [50, 50, 50]  }
     },
     "Midnight Dark": {
         "Global": { "selection_color": "#e74c3c", "bg_color": [24, 42, 60], "path_color": [100, 100, 100], "port_size": 12 },
@@ -17,7 +17,7 @@
 		"Register": {"pen_color": "#1a5a7a", "brush_color": [255, 255, 255]},
 		"Connection": {"pen_color": [100, 100, 100]},
 		"Transition": {"pen_color": [230, 255, 255]},
-		"Text" : {"pen_color": [255, 0, 0]  }
+		"Text" : {"pen_color": [255, 50, 50]  }
 	},
     "High Contrast": {
         "Global": { "selection_color": "#fcfcfc", "bg_color": [0, 0, 0], "path_color": [0, 0, 0], "port_size": 12 },
@@ -27,6 +27,38 @@
 		"Register": {"pen_color": "#1a5a7a", "brush_color": [255, 255, 255]},
 		"Connection": {"pen_color": [200, 255, 200]},
 		"Transition": {"pen_color": [200, 200, 255]},
-		"Text" : {"pen_color": [255, 0, 0]  }
-    }
+		"Text" : {"pen_color": [255, 50, 50]  }
+    },
+	"Modern": {
+		"Global": {
+			"bg_color": [255, 255, 255],
+			"selection_color": [124, 58, 237],
+			"path_color": [100, 116, 139],
+			"port_size": 14
+		},
+		"State": {
+			"brush_color": [79, 102, 222],
+			"pen_color": [220, 220, 220],
+			"rounding": 6
+		},
+		"Process": {
+			"brush_color": [255, 255, 255],
+			"pen_color": [14, 165, 233],
+			"rounding": 28
+		},
+		"Port": {
+			"brush_color": [240, 253, 250],
+			"pen_color": [166, 182, 212]
+		},
+		"Register": {
+			"brush_color": [245, 243, 255],
+			"pen_color": [139, 92, 246]
+		},
+		"Connection": {
+			"pen_color": [124, 58, 237]
+		},
+		"Transition": {
+			"pen_color": [0, 180, 255]
+		}
+	}
 }

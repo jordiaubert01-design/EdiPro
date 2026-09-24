@@ -19,14 +19,12 @@ import importlib.util  # FOR DYNAMIC CODER LOADING
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bounding box position
 #TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
-#TODO Copy as image does not crop properly the image when zoom is not 1.0
 #TODO When Undo, keep current parent, so that if you are inside a subsystem, you stay inside the same subsystem after undo
+#TODO Random crashes when copy/paste or undo/redo, because the copied object is not a deep copy, and when you delete the original, the copied object is also deleted. Solution: use copy.deepcopy() when copying objects
 
 #------ NEW FEATURES
 #TODO Multiple selection
 #TODO Change color and thickness of any block/connection/etc.
-#TODO Selected theme should be checked
-#TODO Transition condition admit multiple lines
 #TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
 
 #-----DONE
@@ -38,6 +36,9 @@ import importlib.util  # FOR DYNAMIC CODER LOADING
 #TODO Text note color is default Windows theme, not selected Theme
 #TODO When zooming, focus on pointer, not on coordinate (0,0)
 #TODO Diagram Tree is not updated when diagram is updated (e.g. adding new state)
+#TODO Copy as image does not crop properly the image when zoom is not 1.0
+#TODO Transition condition admit multiple lines
+#TODO When exiting a subsystem, zoom sould be restored to 1.0
 
 VERSION = 0.7
 HANDLE_SIZE = 6.0
@@ -87,29 +88,24 @@ class Node:
             painter.restore()
             
     def get_children_bounding_box(self):
-        """Calculates the bounding box that encompasses all child nodes."""
-        if not self.children:
-            return QRectF(0, 0, 0, 0)
+        """Calculates the bounding box of child nodes (excluding boundary ports)."""
+        # Exclude Port objects so boundary ports don't distort miniature scaling
+        spatial_children = [c for c in self.children if getattr(c, 'n_type', '') != "Port"]
+        if not spatial_children:
+            spatial_children = self.children
 
-        # Initialize with extreme values
-        min_x = min_y = float('inf')
-        max_x = max_y = float('-inf')
+        if not spatial_children:
+            return QRectF(0, 0, 200, 150)
 
-        for child in self.children:
-            # We only calculate the box for visible nodes, usually excluding ports 
-            # if you want the miniature to focus on the logic layout
-            r = child.rect
-            if r.left() < min_x: min_x = r.left()
-            if r.top() < min_y: min_y = r.top()
-            if r.right() > max_x: max_x = r.right()
-            if r.bottom() > max_y: max_y = r.bottom()
+        min_x = min(child.rect.left() for child in spatial_children)
+        min_y = min(child.rect.top() for child in spatial_children)
+        max_x = max(child.rect.right() for child in spatial_children)
+        max_y = max(child.rect.bottom() for child in spatial_children)
 
-        # Add a small buffer/padding so nodes aren't touching the very edge
-        padding = 20
+        padding = 30
         return QRectF(min_x - padding, min_y - padding, 
                       (max_x - min_x) + (padding * 2), 
-                      (max_y - min_y) + (padding * 2))
-    
+                      (max_y - min_y) + (padding * 2))    
 class SvgNode(Node):
     """A node that renders an SVG file within its bounding box."""
     def __init__(self, rect, filename, label="SVG Node", parent=None):
@@ -377,6 +373,7 @@ class State(Node):
             path.lineTo(p4)
             painter.setBrush(Qt.GlobalColor.transparent)
             painter.drawPath(path)
+            painter.setPen(theme.get_pen("Transition", False))
             painter.drawText(int(p1.x())+5,
                              int(p1.y()),
                              self.init_action)
@@ -694,7 +691,7 @@ class DrawingCanvas(QWidget):
         self.modified = False
         
         self.selected_node_index = None  #TODO Remove this one when multiple selection is working
-        self.selected_indices = []  
+        self.selected_indices = []       #TODO Use this one for multiple selection
         
         self.is_dragging = False
         self.is_resizing = False
@@ -773,7 +770,123 @@ class DrawingCanvas(QWidget):
             self.current_parent = restored_parent
         else:
             self.current_parent = self.root_container
-        
+
+    def get_boundary_port_pos(self, parent_node, port_id, bbox):
+        """Calculates the anchor position for a parent boundary port on the miniature box edge."""
+        in_ports = [p for p in parent_node.children if getattr(p, 'n_type', '') == "Port" and getattr(p, 'direction', '') == "IN"]
+        out_ports = [p for p in parent_node.children if getattr(p, 'n_type', '') == "Port" and getattr(p, 'direction', '') == "OUT"]
+
+        # 1. Match IN ports -> anchor to left edge of miniature bounding box
+        for idx, p in enumerate(in_ports):
+            if p.id == port_id:
+                step = bbox.height() / (len(in_ports) + 1)
+                y = bbox.top() + step * (idx + 1)
+                return QPointF(bbox.left(), y)
+
+        # 2. Match OUT ports -> anchor to right edge of miniature bounding box
+        for idx, p in enumerate(out_ports):
+            if p.id == port_id:
+                step = bbox.height() / (len(out_ports) + 1)
+                y = bbox.top() + step * (idx + 1)
+                return QPointF(bbox.right(), y)
+
+        return None
+
+    def connection_path(self, id_map, connection, mini=False):
+        """Calculates the cubic Bezier path for a connection wire."""
+        parent_node = connection.parent
+        if parent_node is None:
+            return None
+
+        start_node = None
+        end_node = None
+
+        # Identify if start_id or end_id belongs to a child process block
+        for child in parent_node.children:
+            if hasattr(child, 'children') and child.children:
+                for sub in child.children:
+                    if sub.id == connection.start_id:
+                        start_node = child
+                    if sub.id == connection.end_id:
+                        end_node = child
+
+        bbox = parent_node.get_children_bounding_box()
+
+        # 1. Calculate Start Point P1
+        if start_node:
+            p1 = self.calculate_child_port_edge(start_node, connection.start_id, "OUT")
+        else:
+            if mini:
+                p1 = self.get_boundary_port_pos(parent_node, connection.start_id, bbox)
+            else:
+                port = id_map.get(connection.start_id)
+                p1 = QPointF(port.rect.right(), port.rect.center().y()) if port else None
+
+        # 2. Calculate End Point P2
+        if end_node:
+            p2 = self.calculate_child_port_edge(end_node, connection.end_id, "IN")
+        else:
+            if mini:
+                p2 = self.get_boundary_port_pos(parent_node, connection.end_id, bbox)
+            else:
+                port = id_map.get(connection.end_id)
+                p2 = QPointF(port.rect.left(), port.rect.center().y()) if port else None
+
+        if p1 is None or p2 is None:
+            return None
+
+        # 3. Create Smooth S-Curve
+        dist = abs(p2.x() - p1.x()) * 0.5
+        cp1 = QPointF(p1.x() + dist, p1.y())
+        cp2 = QPointF(p2.x() - dist, p2.y())
+
+        path = QPainterPath()
+        path.moveTo(p1)
+        path.cubicTo(cp1, cp2, p2)
+
+        return path
+    
+    def get_boundary_port_pos(self, parent_node, port_id, bbox):
+        """Calculates the anchor position for a parent boundary port on the miniature box edge."""
+        in_ports = [p for p in parent_node.children if getattr(p, 'n_type', '') == "Port" and getattr(p, 'direction', '') == "IN"]
+        out_ports = [p for p in parent_node.children if getattr(p, 'n_type', '') == "Port" and getattr(p, 'direction', '') == "OUT"]
+
+        # 1. Match IN ports -> anchor to left edge of miniature bounding box
+        for idx, p in enumerate(in_ports):
+            if p.id == port_id:
+                step = bbox.height() / (len(in_ports) + 1)
+                y = bbox.top() + step * (idx + 1)
+                return QPointF(bbox.left(), y)
+
+        # 2. Match OUT ports -> anchor to right edge of miniature bounding box
+        for idx, p in enumerate(out_ports):
+            if p.id == port_id:
+                step = bbox.height() / (len(out_ports) + 1)
+                y = bbox.top() + step * (idx + 1)
+                return QPointF(bbox.right(), y)
+
+        return None
+
+    def get_children_bounding_box(self):
+        """Calculates the bounding box of child nodes (excluding boundary ports)."""
+        # Exclude Port objects so boundary ports don't distort miniature scaling
+        spatial_children = [c for c in self.children if getattr(c, 'n_type', '') != "Port"]
+        if not spatial_children:
+            spatial_children = self.children
+
+        if not spatial_children:
+            return QRectF(0, 0, 200, 150)
+
+        min_x = min(child.rect.left() for child in spatial_children)
+        min_y = min(child.rect.top() for child in spatial_children)
+        max_x = max(child.rect.right() for child in spatial_children)
+        max_y = max(child.rect.bottom() for child in spatial_children)
+
+        padding = 30
+        return QRectF(min_x - padding, min_y - padding, 
+                      (max_x - min_x) + (padding * 2), 
+                      (max_y - min_y) + (padding * 2))
+                      
     def get_port_at_pos(self, pos):   # Returns the port that is in 'pos' position coordinates
         '''Gets the port and also register that is in a certain position'''
         #1: Look at Process ports (children)
@@ -838,57 +951,49 @@ class DrawingCanvas(QWidget):
         painter.restore()
         
     def draw_miniature(self, painter, parent_node):
-        """Renders a scaled version of child nodes and their names inside the parent."""
+        """Renders a scaled miniature version of child nodes and connections inside the parent process box."""
+        if not parent_node.children:
+            return
+
         painter.save()
-        
-        # 1. Define the available inner area (with margins)
+
+        # 1. Define inner clipping boundary
         margin = 25
         inner_rect = parent_node.rect.adjusted(margin, margin, -margin, -margin)
         painter.setClipRect(inner_rect)
 
-        min_x = min_y = 100000000
-        max_x = max_y = 0
-
-        # 2. Calculate the bounding box of all children to determine the map
-        min_x = min(child.rect.left() for child in parent_node.children)
-        min_y = min(child.rect.top() for child in parent_node.children)
-        max_x = max(child.rect.right() for child in parent_node.children)
-        max_y = max(child.rect.bottom() + 25 for child in parent_node.children)
-
-        children_width = max_x - min_x
-        children_height = max_y - min_y
+        # 2. Calculate children bounding box
+        bbox = parent_node.get_children_bounding_box()
+        children_width = bbox.width()
+        children_height = bbox.height()
 
         if children_width > 0 and children_height > 0:
-            # 3. Calculate the best scale factor
+            # 3. Calculate scaling factor
             scale_x = inner_rect.width() / children_width
             scale_y = inner_rect.height() / children_height
-            scale = min(scale_x, scale_y) * 0.9  # Buffer to prevent touching edges
+            scale = min(scale_x, scale_y) * 0.95
 
-            # 4. Center the content
+            # 4. Center miniature layout
             offset_x = (inner_rect.width() - (children_width * scale)) / 2
             offset_y = (inner_rect.height() - (children_height * scale)) / 2
-            
+
             painter.translate(inner_rect.left() + offset_x, inner_rect.top() + offset_y)
             painter.scale(scale, scale)
-            painter.translate(-min_x, -min_y) 
+            painter.translate(-bbox.left(), -bbox.top())
 
-            # 5. NEW: Create a temporary ID map for this layer's miniature
             mini_id_map = {child.id: child for child in parent_node.children}
 
-            # 6. NEW: Draw Miniature Transitions and Connections
-            # We call the existing draw functions with the localized lists
+            # 5. Render Miniature Transitions and Connections
             self.draw_transitions(painter, mini_id_map, parent_node.transitions)
             self.draw_connections(painter, mini_id_map, parent_node.connections, mini=True)
 
-            # 5. Draw Miniature Nodes
-            for i, child in enumerate(parent_node.children):
-                is_selected = (i == self.selected_node_index)
-                # Draw children nodes in miniature, always unselected
-                if child.n_type != "Port":
-                    child.draw(painter, self.theme, False)
-    
+            # 6. Render Process and State Nodes (excluding boundary Port nodes)
+            for child in parent_node.children:
+                if getattr(child, 'n_type', '') != "Port":
+                    child.draw(painter, self.theme, is_selected=False)
+
         painter.restore()
-        
+
     def draw_arrow(self, painter, theme, p1, p2):
         painter.drawLine(p1, p2)
         # Arrowhead math
@@ -990,59 +1095,34 @@ class DrawingCanvas(QWidget):
                 return tr
         return None
     
-    def draw_transitions(self, painter, id_map, transitions):
-        painter.save()
-        
-        for tr in transitions:
-            path, cp, p_edge = self.transition_path(id_map, tr)
-            
-            # 4. Draw the Bezier Curve to the EDGE, not the center
-            is_sel = (tr == getattr(self, 'selected_transition', None))
-            color = Qt.GlobalColor.blue
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(color, 4.0 if is_sel else 1.5))
-            painter.drawPath(path)
-            
-            # 5. Draw Arrowhead at the EDGE
-            angle = math.atan2(p_edge.y() - cp.y(), p_edge.x() - cp.x())
-            sz = 12
-            ap1 = p_edge - QPointF(sz * math.cos(angle - math.pi/6), sz * math.sin(angle - math.pi/6))
-            ap2 = p_edge - QPointF(sz * math.cos(angle + math.pi/6), sz * math.sin(angle + math.pi/6))
-            painter.setBrush(color) 
-            painter.drawPolygon(QPolygonF([p_edge, ap1, ap2]))
-                            
-            # 6. Draw Labels
-            font_metrics = painter.fontMetrics()
-            text_lines = [tr.label]
-            text_lines.extend(f"[{line}]" for line in (tr.condition.splitlines() or [""]))
-            text_lines.extend(tr.action.splitlines() or [""])
-            text_rect = QRectF(cp.x(), cp.y() - font_metrics.ascent(),
-                               max(font_metrics.horizontalAdvance(line) for line in text_lines) + 5,
-                               len(text_lines) * font_metrics.lineSpacing())
-            painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
-                             "\n".join(text_lines))
-            
-        painter.restore()        
-
-    def calculate_child_port_edge(self, node, port_id, direction):
+    def calculate_child_port_edge(self, node, port_id, direction=None):
         """Calculates the attachment point on the left or right edge of a node."""
-        # Filter children to get only ports of the correct direction
-        ports = [n for n in node.children if n.n_type == "Port" and n.direction == direction]
+        # 1. Find the target child (Port or Register) inside node.children
+        target_child = None
+        for child in node.children:
+            if child.id == port_id:
+                target_child = child
+                break
 
-        port_idx=-1
-        for i, port in enumerate(ports):
-            if port.id == port_id:
-                port_idx = i
+        if not target_child:
+            return node.rect.center()
 
-        # If still not found, default to the first port or center
-        if port_idx == -1: 
-            if ports: port_idx = 0 
-            else: return node.rect.center()
+        # 2. Automatically detect actual direction from the port object itself
+        port_direction = getattr(target_child, 'direction', direction or "IN")
 
-        # Standard step-based spacing math
+        # 3. Filter boundary ports matching this direction on the process
+        ports = [n for n in node.children if getattr(n, 'n_type', None) == "Port" and getattr(n, 'direction', None) == port_direction]
+
+        # If target is a Register or non-boundary Port, use its actual rect center
+        if target_child not in ports:
+            return target_child.rect.center()
+
+        # 4. Calculate exact step-based edge position matching Process.draw_ports()
+        port_idx = ports.index(target_child)
         step = node.rect.height() / (len(ports) + 1)
         y = node.rect.top() + (step * (port_idx + 1))
-        x = node.rect.left() if direction == "IN" else node.rect.right()
+        x = node.rect.left() if port_direction == "IN" else node.rect.right()
+
         return QPointF(x, y)
 
     def connection_path(self, id_map, connection, mini = False):
@@ -1078,7 +1158,7 @@ class DrawingCanvas(QWidget):
             port = id_map.get(connection.end_id)
             if mini:
                 p2 = self.calculate_child_port_edge(port.parent, connection.end_id, "IN")  #TODO Fix this. Where???
-                p2 = QPointF(port.rect.x(), port.rect.y()+port.rect.height()/2)            #Remove when previous line works
+                #p2 = QPointF(port.rect.x(), port.rect.y()+port.rect.height()/2)            #Remove when previous line works
             else:
                 p2 = QPointF(port.rect.x(), port.rect.y()+port.rect.height()/2)
 
@@ -1119,7 +1199,43 @@ class DrawingCanvas(QWidget):
                 return conn
 
         return None
-    
+
+    def draw_transitions(self, painter, id_map, transitions):
+        painter.save()
+        color = Qt.GlobalColor.blue
+        color = self.theme.get_pen("Transition", False).color()
+        
+        for tr in transitions:
+            path, cp, p_edge = self.transition_path(id_map, tr)
+            
+            # 4. Draw the Bezier Curve to the EDGE, not the center
+            is_sel = (tr == getattr(self, 'selected_transition', None))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(color, 4.0 if is_sel else 1.5))
+            painter.drawPath(path)
+            
+            # 5. Draw Arrowhead at the EDGE
+            angle = math.atan2(p_edge.y() - cp.y(), p_edge.x() - cp.x())
+            sz = 12
+            ap1 = p_edge - QPointF(sz * math.cos(angle - math.pi/6), sz * math.sin(angle - math.pi/6))
+            ap2 = p_edge - QPointF(sz * math.cos(angle + math.pi/6), sz * math.sin(angle + math.pi/6))
+            painter.setBrush(color) 
+            painter.drawPolygon(QPolygonF([p_edge, ap1, ap2]))
+                            
+            # 6. Draw Labels
+            font_metrics = painter.fontMetrics()
+            text_lines = [tr.label]
+            text_lines.extend(f"[{line}]" for line in (tr.condition.splitlines() or [""]))
+            text_lines.extend(tr.action.splitlines() or [""])
+            text_rect = QRectF(cp.x(), cp.y() - font_metrics.ascent(),
+                               max(font_metrics.horizontalAdvance(line) for line in text_lines) + 5,
+                               len(text_lines) * font_metrics.lineSpacing())
+            #painter.setPen(theme.get_pen("Transition", False))
+            painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                             "\n".join(text_lines))
+            
+        painter.restore()        
+
     def draw_connections(self, painter, id_map, connections, mini=False):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         for conn in connections:
@@ -1401,6 +1517,9 @@ class DrawingCanvas(QWidget):
             if self.active_list[i].rect.contains(pos):
                 self.current_parent = self.active_list[i]
                 self.selected_node_index = None
+                # @restore zoom and pan to default when entering a node
+                self.zoom = 1.0
+                self.pan = QPointF(0, 0)
                 self.status_callback(f"Entered: {self.current_parent.label}")
                 self.update()
                 break
@@ -1563,7 +1682,7 @@ class DrawingCanvas(QWidget):
         id_map = {node.id: node for node in self.active_list}
         
         painter.save()
-        painter.scale(self.zoom, self.zoom)
+        painter.scale(1,1)
         self.draw_transitions(painter, id_map, self.current_parent.transitions)
         self.draw_diagram(painter, self.current_parent, False)
         self.draw_connections(painter, id_map, self.current_parent.connections)
@@ -1713,6 +1832,9 @@ class DrawingCanvas(QWidget):
             old_name = self.current_parent.label
             self.current_parent = self.current_parent.parent
             self.selected_node_index = None
+            # @restore zoom and pan to default when going back
+            self.zoom = 1.0
+            self.pan = QPointF(0, 0)
             self.status_callback(f"Left {old_name}")
             self.update()
 
