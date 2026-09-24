@@ -26,6 +26,7 @@ import importlib.util  # FOR DYNAMIC CODER LOADING
 #TODO Multiple selection
 #TODO Change color and thickness of any block/connection/etc.
 #TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
+#TODO Change order of items in each level, at the treeview
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -364,6 +365,7 @@ class State(Node):
             #painter.setPen(QPen(Qt.GlobalColor.blue, 1.5))
             #painter.setBrush(Qt.GlobalColor.blue)
             rad=10
+            painter.setPen(theme.get_pen("Transition", False))
             painter.drawEllipse(int(p1.x()-rad), int(p1.y()-rad), rad, rad)
             path = QPainterPath()
             path.moveTo(p1)
@@ -373,7 +375,6 @@ class State(Node):
             path.lineTo(p4)
             painter.setBrush(Qt.GlobalColor.transparent)
             painter.drawPath(path)
-            painter.setPen(theme.get_pen("Transition", False))
             painter.drawText(int(p1.x())+5,
                              int(p1.y()),
                              self.init_action)

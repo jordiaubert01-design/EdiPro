@@ -15,6 +15,6 @@ del EdiPro.zip
 cd .\dist\EdiPro
 7z a ..\..\EdiPro.zip *
 cd ..\..
-7z a EdiPro.zip EdiCoder.py EdiCoderRTOS.py diagram.xdi library.xdi EdiPro.xsd theme.css .\svg 
+7z a EdiPro.zip EdiCoder.py EdiCoderRTOS.py EdiCoderSCL.py diagram.xdi library.xdi EdiPro.xsd themes.json EdiPro.json license.txt .\svg 
 
 pause
