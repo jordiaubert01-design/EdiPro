@@ -59,6 +59,9 @@
 		},
 		"Transition": {
 			"pen_color": [0, 180, 255]
+		},
+		"Text" : {
+			"pen_color": [0, 150, 30]  
 		}
 	}
 }

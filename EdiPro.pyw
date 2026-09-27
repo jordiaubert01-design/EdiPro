@@ -1,4 +1,8 @@
-import sys, os, math, base64, uuid, random, shutil
+# EdiPro - Dataflow & StateMachine Diagram Editor with code generation
+# Author: Jordi Aubert
+# 2026
+
+import sys, os, math, base64, uuid, random, shutil, importlib.util
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 import datetime
@@ -10,23 +14,21 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QT
                              QListWidget, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox, QTreeView)
 from PyQt6.QtGui import (QPainter, QColor, QPen, QBrush, QAction, QPainterPath, QPolygonF, QPixmap,
                             QPainterPathStroker, QFont, QStandardItemModel, QStandardItem)
-from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice, pyqtSignal
+from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice, pyqtSignal, QByteArray
 from PyQt6.QtSvg import QSvgRenderer
 from airium import Airium
 import edi_license
-import importlib.util  # FOR DYNAMIC CODER LOADING
 
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bounding box position
 #TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
-#TODO When Undo, keep current parent, so that if you are inside a subsystem, you stay inside the same subsystem after undo
-#TODO Random crashes when copy/paste or undo/redo, because the copied object is not a deep copy, and when you delete the original, the copied object is also deleted. Solution: use copy.deepcopy() when copying objects
+#TODO When exporting to HTML, dark modes generate unreadable images
 
 #------ NEW FEATURES
 #TODO Multiple selection
 #TODO Change color and thickness of any block/connection/etc.
 #TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
-#TODO Change order of items in each level, at the treeview
+#TODO Implement Library list, taking all .edi files in lib subfolder, so user can select library on a drop-down list
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -40,379 +42,397 @@ import importlib.util  # FOR DYNAMIC CODER LOADING
 #TODO Copy as image does not crop properly the image when zoom is not 1.0
 #TODO Transition condition admit multiple lines
 #TODO When exiting a subsystem, zoom sould be restored to 1.0
+#TODO MIN and MAX zooming levels
+#TODO Panning with Ctrl+Right button, instead of left button which is used for properties
+#TODO When Undo, keep current parent, so that if you are inside a subsystem, you stay inside the same subsystem after undo
+#TODO Change order of items in each level, at the treeview
+#TODO Random crashes when copy/paste or undo/redo, because the copied object is not a deep copy, and when you delete the original, the copied object is also deleted. Solution: use copy.deepcopy() when copying objects
+#TODO Insert SGV picturs instead of hyperlinking them, so the diagram is fully portable with its images
 
 VERSION = 0.7
 HANDLE_SIZE = 6.0
+ZOOM_MAX = 5
+ZOOM_MIN = 0.25
+
 EXPIRATION_DATE = datetime.date(2026,12,31) # Defines expiration date, to disable Saving after that time
-show_calculator = False 
 
 # Object classes of Edi Diagrams
 
-class Attribute:
-    def __init__(self, name, value=""):
-        self.name = name
-        self.value = value
-    
-class Node:
-    """Base class for all diagram components (Nodes and States)."""
-    def __init__(self, rect, label="New Element", parent=None):
-        self.id = str(uuid.uuid4())
-        self.rect = rect
-        self.label = label
-        self.parent = parent
-        self.description = "Default description"
-        self.action = ""
-        self.children = []
-        self.transitions = [] 
-        self.connections = []
-        self.attributes = []
-        self.calculator = "1"
-        self.n_type="Node"
+import base64, uuid, random
+from PyQt6.QtCore import QRectF
 
-    def get_handles(self, size):
-        """Calculates the 4 corner handles for resizing."""
-        r = self.rect
-        return {
-            "top_left": QRectF(r.left(), r.top(), size, size),
-            "top_right": QRectF(r.right() - size, r.top(), size, size),
-            "bottom_left": QRectF(r.left(), r.bottom() - size, size, size),
-            "bottom_right": QRectF(r.right() - size, r.bottom() - size, size, size)
-        }
+
+show_calculator = False 
+
+class ec:
+
+    class Attribute:
+        def __init__(self, name, value=""):
+            self.name = name
+            self.value = value
         
-    def draw(self, painter, theme, is_selected=False):
-        # Draw Resizing Handles if selected
-        if is_selected:
+    class Node:
+        """Base class for all diagram components (Nodes and States)."""
+        def __init__(self, rect, label, parent):
+            self.id = str(uuid.uuid4())
+            self.rect = rect
+            self.label = label
+            self.parent = parent
+            self.description = "Default description"
+            self.action = ""
+            self.children = []
+            self.transitions = [] 
+            self.connections = []
+            self.attributes = []
+            self.calculator = "1"
+            self.n_type="Node"
+
+        def get_handles(self, size):
+            """Calculates the 4 corner handles for resizing."""
+            r = self.rect
+            return {
+                "top_left": QRectF(r.left(), r.top(), size, size),
+                "top_right": QRectF(r.right() - size, r.top(), size, size),
+                "bottom_left": QRectF(r.left(), r.bottom() - size, size, size),
+                "bottom_right": QRectF(r.right() - size, r.bottom() - size, size, size)
+            }
+            
+        def draw(self, painter, theme, is_selected=False):
+            # Draw Resizing Handles if selected
+            if is_selected:
+                painter.save()
+                painter.setBrush(theme.get_color("Global", "selection_color"))
+                for handle_rect in self.get_handles(HANDLE_SIZE).values():
+                    painter.drawEllipse(handle_rect.center(), HANDLE_SIZE, HANDLE_SIZE)
+                painter.restore()
+                
+        def get_children_bounding_box(self):
+            """Calculates the bounding box of child nodes (excluding boundary ports)."""
+            # Exclude Port objects so boundary ports don't distort miniature scaling
+            spatial_children = [c for c in self.children if getattr(c, 'n_type', '') != "Port"]
+            if not spatial_children:
+                spatial_children = self.children
+
+            if not spatial_children:
+                return QRectF(0, 0, 200, 150)
+
+            min_x = min(child.rect.left() for child in spatial_children)
+            min_y = min(child.rect.top() for child in spatial_children)
+            max_x = max(child.rect.right() for child in spatial_children)
+            max_y = max(child.rect.bottom() for child in spatial_children)
+
+            padding = 30
+            return QRectF(min_x - padding, min_y - padding, 
+                        (max_x - min_x) + (padding * 2), 
+                        (max_y - min_y) + (padding * 2))  
+
+    class Process(Node):
+        """A hierarchical node representing a subsystem."""
+        def __init__(self, rect, label, parent):
+            super().__init__(rect, label, parent)  # Initialize base Element attributes
+            self.children.append(ec.Port(QRectF(100,100,10,10),"Input1", parent, "IN"))
+            self.children.append(ec.Port(QRectF(500,100,10,10),"Output1", parent, "OUT"))
+            self.n_type="Process"
+        
+        def draw(self, painter, theme, is_selected=False):
             painter.save()
-            painter.setBrush(theme.get_color("Global", "selection_color"))
-            for handle_rect in self.get_handles(HANDLE_SIZE).values():
-                painter.drawEllipse(handle_rect.center(), HANDLE_SIZE, HANDLE_SIZE)
+            # 1. Draw Node Body
+            painter.setBrush(theme.get_brush("Process"))
+            painter.setPen(theme.get_pen("Process", is_selected))
+            rounded_proc_size = theme.get_int("Process", "rounding")
+            painter.drawRoundedRect(self.rect, rounded_proc_size, rounded_proc_size)
+            
+            # CALCULATE FORMULA
+            # examples:
+            # 4
+            # 4+2
+            # sum(CHILDREN())
+            # count(CHILDREN())
+            def CHILDREN(filt=""):
+                if filt:
+                    return [eval(o.calculator) for o in self.children if o.label==filt]
+                return [eval(o.calculator) for o in self.children]
+            
+            try :
+                result = eval(self.calculator)
+            except Exception as e:
+                result = "error"
+
+            # 3. Draw Label BELOW (Simulink Style)
+            #painter.setPen(Qt.GlobalColor.black)
+            label_rect = QRectF(self.rect.left(), self.rect.bottom() + 5, self.rect.width(), 20)
+            if show_calculator:
+                painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, self.label + " : " + str(result))
+            else:
+                painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, self.label)
+            
+            painter.drawText(self.rect.adjusted(25, 25, -25, -25), 
+                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, 
+                            self.action)
+
+            # 2. Ports (Drawn on edges)
+            self.draw_ports(painter, theme)
+
+            # Finally Draw standard Node superclass things (i.e. resizing handles)
+            super().draw(painter, theme, is_selected)
+            painter.restore()
+
+        def draw_ports(self, painter, theme):
+            
+            """Draws small port markers on the left/right sides."""
+            painter.save()
+            painter.setBrush(theme.get_brush("Port"))
+            painter.setPen(theme.get_pen("Port"))
+            PORT_SIZE = theme.get_int("Global", "port_size")
+            
+            # Input Ports: divide height by port count for spacing
+            count_in = len([n for n in self.children if n.n_type == "Port" and n.direction=="IN"])
+            count_out = len([n for n in self.children if n.n_type == "Port" and n.direction=="OUT"])
+            if count_in > 0:
+                step_in = self.rect.height() / (count_in + 1)
+            if count_out > 0:
+                step_out = self.rect.height() / (count_out + 1)
+            i = 0
+            o = 0
+            s = ""
+            for n in self.children:
+                if n.n_type == "Port" and n.direction == "IN":
+                    y = self.rect.top() + (step_in * (i + 1)) - (PORT_SIZE / 2)
+                    # Drawing on left edge
+                    r=QRectF(self.rect.left() - (PORT_SIZE/2), y, PORT_SIZE, PORT_SIZE)
+                    painter.drawRect(r)
+                    painter.drawText(r,Qt.AlignmentFlag.AlignCenter, ">")
+
+                    # drawing port name
+                    x = self.rect.left()+PORT_SIZE
+                    s = n.label
+                    painter.drawText(int(x),int(y+PORT_SIZE),s)
+                    i += 1
+                    
+                if n.n_type == "Port" and n.direction == "OUT":
+                    y = self.rect.top() + (step_out * (o + 1)) - (PORT_SIZE / 2)
+                    # Drawing on left edge
+                    r=QRectF(self.rect.right() - (PORT_SIZE/2), y, PORT_SIZE, PORT_SIZE)
+                    painter.drawRect(r)
+                    painter.drawText(r,Qt.AlignmentFlag.AlignCenter, ">")
+
+                    # drawing port name
+                    s = n.label
+                    font_metrics = painter.fontMetrics()
+                    text_width = font_metrics.horizontalAdvance(s)
+                    x = self.rect.right() - PORT_SIZE - text_width
+                    painter.drawText(int(x),int(y+PORT_SIZE),s)
+                    o += 1
+                    
+            painter.restore()
+
+    class Register(Node):
+        """A specialized Node that acts as a signal port."""
+        def __init__(self, rect, label, parent, value):
+            super().__init__(rect, label, parent)
+            self.n_type = "Register"
+            self.n_class = "int_32" # to define class of a Port
+            self.value = value
+            self.rect.setWidth(40)
+            self.rect.setHeight(15)
+
+        def draw(self, painter, theme, is_selected=False):
+            painter.save()
+            # Custom pentagon shape for the port
+            x, y, w, h = self.rect.x(), self.rect.y(), self.rect.width(), self.rect.height()
+            painter.setBrush(theme.get_brush("Register"))
+            painter.setPen(theme.get_pen("Register"))
+            
+            points = [
+                    QPointF(x + w * 0.2, y),
+                    QPointF(x + w * 0.8, y),
+                    QPointF(x + w, y + h / 2),
+                    QPointF(x + w * 0.8, y + h),
+                    QPointF(x + w * 0.2, y + h),
+                    QPointF(x , y + h/2)
+                ]
+                
+            painter.drawPolygon(QPolygonF(points))
+            
+            # Draw text below
+            painter.setPen(Qt.GlobalColor.black)
+            text_pos = QRectF(x+w/2-100, y+h, 200, 20)
+            painter.drawText(text_pos, Qt.AlignmentFlag.AlignCenter, f"{self.label} : {self.value}")
+
+            # Override Node's handle drawing: ports cannot be resized, so we draw no handles
+            if is_selected:
+                painter.setPen(QPen(Qt.GlobalColor.blue, 1, Qt.PenStyle.DashLine))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(self.rect)
+                
             painter.restore()
             
-    def get_children_bounding_box(self):
-        """Calculates the bounding box of child nodes (excluding boundary ports)."""
-        # Exclude Port objects so boundary ports don't distort miniature scaling
-        spatial_children = [c for c in self.children if getattr(c, 'n_type', '') != "Port"]
-        if not spatial_children:
-            spatial_children = self.children
+    class Port(Node):
+        """A specialized Node that acts as a signal port."""
+        def __init__(self, rect, label, parent, direction="IN", value=0):
+            super().__init__(rect, label, parent)
+            self.n_type = "Port"
+            self.value = value
+            self.n_class = "int" # to define class of a Port
+            self.direction = direction  # "IN" or "OUT"
+            self.rect.setWidth(30)
+            self.rect.setHeight(15)
 
-        if not spatial_children:
-            return QRectF(0, 0, 200, 150)
-
-        min_x = min(child.rect.left() for child in spatial_children)
-        min_y = min(child.rect.top() for child in spatial_children)
-        max_x = max(child.rect.right() for child in spatial_children)
-        max_y = max(child.rect.bottom() for child in spatial_children)
-
-        padding = 30
-        return QRectF(min_x - padding, min_y - padding, 
-                      (max_x - min_x) + (padding * 2), 
-                      (max_y - min_y) + (padding * 2))    
-class SvgNode(Node):
-    """A node that renders an SVG file within its bounding box."""
-    def __init__(self, rect, filename, label="SVG Node", parent=None):
-        super().__init__(rect, label, parent)
-        self.n_type = "SvgNode"
-        self.filename = filename
-        renderer = QSvgRenderer(self.filename)
-        size = renderer.defaultSize()
-        self.rect.setWidth(size.width())
-        self.rect.setHeight(size.height())
-
-    def draw(self, painter, theme, is_selected=False):
-        painter.save()
-        renderer = QSvgRenderer(self.filename)
-        # 1. Render the SVG into the node's rectangle
-        if renderer.isValid():
-            # This automatically scales the SVG to fit the rect
-            renderer.render(painter, self.rect)
-        else:
-            # Fallback if file is missing or invalid
-            painter.setBrush(QColor(200, 200, 200))
-            painter.drawRect(self.rect)
-            painter.drawText(self.rect, Qt.AlignmentFlag.AlignCenter, "Invalid SVG")
-
-        # 2. Draw Label below (consistent with Process style)
-        painter.setPen(Qt.GlobalColor.black)
-        label_rect = QRectF(self.rect.left(), self.rect.bottom() + 5, self.rect.width(), 20)
-#         painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, self.label)
-
-        # 3. Draw selection handles from parent class
-        super().draw(painter, is_selected)
-        painter.restore()
-        
-class Process(Node):
-    """A hierarchical node representing a subsystem."""
-    def __init__(self, rect, label="New Node", parent=None):
-        super().__init__(rect, label, parent)  # Initialize base Element attributes
-        self.children.append(Port(QRectF(100,100,10,10),"Input1","IN",parent))
-        self.children.append(Port(QRectF(500,100,10,10),"Output1","OUT",parent))
-        self.n_type="Process"
-    
-    def draw(self, painter, theme, is_selected=False):
-        painter.save()
-        # 1. Draw Node Body
-        painter.setBrush(theme.get_brush("Process"))
-        painter.setPen(theme.get_pen("Process", is_selected))
-        rounded_proc_size = theme.get_int("Process", "rounding")
-        painter.drawRoundedRect(self.rect, rounded_proc_size, rounded_proc_size)
-        
-        # CALCULATE FORMULA
-        # examples:
-        # 4
-        # 4+2
-        # sum(CHILDREN())
-        # count(CHILDREN())
-        def CHILDREN(filt=""):
-            if filt:
-                return [eval(o.calculator) for o in self.children if o.label==filt]
-            return [eval(o.calculator) for o in self.children]
-        
-        try :
-            result = eval(self.calculator)
-        except Exception as e:
-            result = "error"
-
-        # 3. Draw Label BELOW (Simulink Style)
-        #painter.setPen(Qt.GlobalColor.black)
-        label_rect = QRectF(self.rect.left(), self.rect.bottom() + 5, self.rect.width(), 20)
-        if show_calculator:
-            painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, self.label + " : " + str(result))
-        else:
-            painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, self.label)
-        
-        painter.drawText(self.rect.adjusted(25, 25, -25, -25), 
-                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, 
-                         self.action)
-
-        # 2. Ports (Drawn on edges)
-        self.draw_ports(painter, theme)
-
-        # Finally Draw standard Node superclass things (i.e. resizing handles)
-        super().draw(painter, theme, is_selected)
-        painter.restore()
-
-    def draw_ports(self, painter, theme):
-        
-        """Draws small port markers on the left/right sides."""
-        painter.save()
-        painter.setBrush(theme.get_brush("Port"))
-        painter.setPen(theme.get_pen("Port"))
-        PORT_SIZE = theme.get_int("Global", "port_size")
-        
-        # Input Ports: divide height by port count for spacing
-        count_in = len([n for n in self.children if n.n_type == "Port" and n.direction=="IN"])
-        count_out = len([n for n in self.children if n.n_type == "Port" and n.direction=="OUT"])
-        if count_in > 0:
-            step_in = self.rect.height() / (count_in + 1)
-        if count_out > 0:
-            step_out = self.rect.height() / (count_out + 1)
-        i = 0
-        o = 0
-        s = ""
-        for n in self.children:
-            if n.n_type == "Port" and n.direction == "IN":
-                y = self.rect.top() + (step_in * (i + 1)) - (PORT_SIZE / 2)
-                # Drawing on left edge
-                r=QRectF(self.rect.left() - (PORT_SIZE/2), y, PORT_SIZE, PORT_SIZE)
-                painter.drawRect(r)
-                painter.drawText(r,Qt.AlignmentFlag.AlignCenter, ">")
-
-                # drawing port name
-                x = self.rect.left()+PORT_SIZE
-                s = n.label
-                painter.drawText(int(x),int(y+PORT_SIZE),s)
-                i += 1
+        def draw(self, painter, theme, is_selected=False):
+            painter.save()
+            # Custom pentagon shape for the port
+            x, y, w, h = self.rect.x(), self.rect.y(), self.rect.width(), self.rect.height()
+            painter.setBrush(theme.get_brush("Port"))
+            painter.setPen(theme.get_pen("Port", is_selected))
+            
+            if self.direction == "IN":
+                points = [
+                    QPointF(x, y), QPointF(x + w * 0.8, y),
+                    QPointF(x + w, y + h / 2),
+                    QPointF(x + w * 0.8, y + h), QPointF(x, y + h)
+                ]
+            else: # OUT
+                points = [
+                    QPointF(x + w * 0.2, y), QPointF(x + w, y),
+                    QPointF(x + w, y + h), QPointF(x + w * 0.2, y + h),
+                    QPointF(x, y + h / 2)
+                ]
                 
-            if n.n_type == "Port" and n.direction == "OUT":
-                y = self.rect.top() + (step_out * (o + 1)) - (PORT_SIZE / 2)
-                # Drawing on left edge
-                r=QRectF(self.rect.right() - (PORT_SIZE/2), y, PORT_SIZE, PORT_SIZE)
-                painter.drawRect(r)
-                painter.drawText(r,Qt.AlignmentFlag.AlignCenter, ">")
-
-                # drawing port name
-                s = n.label
-                font_metrics = painter.fontMetrics()
-                text_width = font_metrics.horizontalAdvance(s)
-                x = self.rect.right() - PORT_SIZE - text_width
-                painter.drawText(int(x),int(y+PORT_SIZE),s)
-                o += 1
+            painter.drawPolygon(QPolygonF(points))
+            
+            # Draw text below
+            #painter.setPen(Qt.GlobalColor.black)
+            text_pos = QRectF(x+w/2-100, y+10, 200, 20)
+            painter.drawText(text_pos, Qt.AlignmentFlag.AlignCenter, self.label)
+            
+            # Override Node's handle drawing: ports cannot be resized, so we draw no handles
+            if is_selected:
+                painter.setPen(QPen(Qt.GlobalColor.blue, 1, Qt.PenStyle.DashLine))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(self.rect)
                 
-        painter.restore()
-
-class Register(Node):
-    """A specialized Node that acts as a signal port."""
-    def __init__(self, rect, label="Reg", value=0, parent=None):
-        super().__init__(rect, label, parent)
-        self.n_type = "Register"
-        self.n_class = "int_32" # to define class of a Port
-        self.value = value
-        self.rect.setWidth(40)
-        self.rect.setHeight(15)
-
-    def draw(self, painter, theme, is_selected=False):
-        painter.save()
-        # Custom pentagon shape for the port
-        x, y, w, h = self.rect.x(), self.rect.y(), self.rect.width(), self.rect.height()
-        painter.setBrush(theme.get_brush("Register"))
-        painter.setPen(theme.get_pen("Register"))
-        
-        points = [
-                QPointF(x + w * 0.2, y),
-                QPointF(x + w * 0.8, y),
-                QPointF(x + w, y + h / 2),
-                QPointF(x + w * 0.8, y + h),
-                QPointF(x + w * 0.2, y + h),
-                QPointF(x , y + h/2)
-            ]
+            painter.restore()
             
-        painter.drawPolygon(QPolygonF(points))
-        
-        # Draw text below
-        painter.setPen(Qt.GlobalColor.black)
-        text_pos = QRectF(x+w/2-100, y+h, 200, 20)
-        painter.drawText(text_pos, Qt.AlignmentFlag.AlignCenter, f"{self.label} : {self.value}")
+    class State(Node):
+        """A component of a state machine."""
+        def __init__(self, rect, label, parent, init=False):
+            super().__init__(rect, label, parent)
+            self.initial = init
+            self.init_action = "init_action()"
+            self.n_type = "State"
 
-        # Override Node's handle drawing: ports cannot be resized, so we draw no handles
-        if is_selected:
-            painter.setPen(QPen(Qt.GlobalColor.blue, 1, Qt.PenStyle.DashLine))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(self.rect)
+        def draw(self, painter, theme, is_selected=False):
+            painter.save()
+            painter.setBrush(theme.get_brush("State"))
+            painter.setPen(theme.get_pen("State", is_selected))
+            round_state = theme.get_int("State","rounding")
+            painter.drawRoundedRect(self.rect, round_state, round_state)
+            painter.drawLine(int(self.rect.left()),
+                            int(self.rect.top())+22,
+                            int(self.rect.right()),
+                            int(self.rect.top())+22
+                            )
             
-        painter.restore()
-        
-class Port(Node):
-    """A specialized Node that acts as a signal port."""
-    def __init__(self, rect, label="Port", direction="IN", parent=None, value=0):
-        super().__init__(rect, label, parent)
-        self.n_type = "Port"
-        self.value = value
-        self.n_class = "int" # to define class of a Port
-        self.direction = direction  # "IN" or "OUT"
-        self.rect.setWidth(30)
-        self.rect.setHeight(15)
-
-    def draw(self, painter, theme, is_selected=False):
-        painter.save()
-        # Custom pentagon shape for the port
-        x, y, w, h = self.rect.x(), self.rect.y(), self.rect.width(), self.rect.height()
-        painter.setBrush(theme.get_brush("Port"))
-        painter.setPen(theme.get_pen("Port", is_selected))
-        
-        if self.direction == "IN":
-            points = [
-                QPointF(x, y), QPointF(x + w * 0.8, y),
-                QPointF(x + w, y + h / 2),
-                QPointF(x + w * 0.8, y + h), QPointF(x, y + h)
-            ]
-        else: # OUT
-            points = [
-                QPointF(x + w * 0.2, y), QPointF(x + w, y),
-                QPointF(x + w, y + h), QPointF(x + w * 0.2, y + h),
-                QPointF(x, y + h / 2)
-            ]
+            # Label in top-left
+            painter.drawText(self.rect.adjusted(5, 5, -5, -5), 
+                            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, 
+                            self.label)
+            painter.drawText(self.rect.adjusted(5, 25, -5, -5), 
+                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, 
+                            self.action)
             
-        painter.drawPolygon(QPolygonF(points))
-        
-        # Draw text below
-        #painter.setPen(Qt.GlobalColor.black)
-        text_pos = QRectF(x+w/2-100, y+10, 200, 20)
-        painter.drawText(text_pos, Qt.AlignmentFlag.AlignCenter, self.label)
-        
-        # Override Node's handle drawing: ports cannot be resized, so we draw no handles
-        if is_selected:
-            painter.setPen(QPen(Qt.GlobalColor.blue, 1, Qt.PenStyle.DashLine))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(self.rect)
+            if self.initial:
+                p1 = QPointF(self.rect.x()-20, self.rect.y()-20)
+                p2 = QPointF(self.rect.x()+round_state/2, self.rect.y()+round_state/2)
+                p3 = QPointF(self.rect.x()-round_state/2, self.rect.y()+round_state/2)
+                p4 = QPointF(self.rect.x()+round_state/2, self.rect.y()-round_state/2)
+                #painter.setPen(QPen(Qt.GlobalColor.blue, 1.5))
+                #painter.setBrush(Qt.GlobalColor.blue)
+                rad=10
+                painter.setPen(theme.get_pen("Transition", False))
+                painter.drawEllipse(int(p1.x()-rad), int(p1.y()-rad), rad, rad)
+                path = QPainterPath()
+                path.moveTo(p1)
+                path.lineTo(p2)
+                path.lineTo(p3)
+                path.moveTo(p2)
+                path.lineTo(p4)
+                painter.setBrush(Qt.GlobalColor.transparent)
+                painter.drawPath(path)
+                painter.drawText(int(p1.x())+5,
+                                int(p1.y()),
+                                self.init_action)
+
+            # Finally Draw standard Node superclass things (i.e. resizing handles)
+            super().draw(painter, is_selected)
+            painter.restore()
+
+    class Relation:
+        def __init__(self, start_id, end_id, parent):
+            self.start_id = start_id
+            self.end_id = end_id
+            self.description="Default description"
+            self.parent = parent
             
-        painter.restore()
-        
-class State(Node):
-    """A component of a state machine."""
-    def __init__(self, rect, label="New State", parent=None, init=False):
-        super().__init__(rect, label, parent)
-        self.initial = init
-        self.init_action = "init_action()"
-        self.n_type = "State"
+    class Transition(Relation):
+        def __init__(self, start_id, end_id, label, parent, condition="condition", action="action()"):
+            super().__init__(start_id, end_id, parent)
+            self.pivot_point = QPointF(100,100)
+            self.label = label
+            self.condition = condition
+            self.action = action
 
-    def draw(self, painter, theme, is_selected=False):
-        painter.save()
-        painter.setBrush(theme.get_brush("State"))
-        painter.setPen(theme.get_pen("State", is_selected))
-        round_state = theme.get_int("State","rounding")
-        painter.drawRoundedRect(self.rect, round_state, round_state)
-        painter.drawLine(int(self.rect.left()),
-                         int(self.rect.top())+22,
-                         int(self.rect.right()),
-                         int(self.rect.top())+22
-                         )
-        
-        # Label in top-left
-        #painter.setPen(Qt.GlobalColor.black)
-        #painter.setPen(QPen(Qt.GlobalColor.black, 2.0 if is_selected else 1.0))
-        painter.drawText(self.rect.adjusted(5, 5, -5, -5), 
-                         Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, 
-                         self.label)
-        painter.drawText(self.rect.adjusted(5, 25, -5, -5), 
-                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, 
-                         self.action)
-        
-        if self.initial:
-            p1 = QPointF(self.rect.x()-20, self.rect.y()-20)
-            p2 = QPointF(self.rect.x()+round_state/2, self.rect.y()+round_state/2)
-            p3 = QPointF(self.rect.x()-round_state/2, self.rect.y()+round_state/2)
-            p4 = QPointF(self.rect.x()+round_state/2, self.rect.y()-round_state/2)
-            #painter.setPen(QPen(Qt.GlobalColor.blue, 1.5))
-            #painter.setBrush(Qt.GlobalColor.blue)
-            rad=10
-            painter.setPen(theme.get_pen("Transition", False))
-            painter.drawEllipse(int(p1.x()-rad), int(p1.y()-rad), rad, rad)
-            path = QPainterPath()
-            path.moveTo(p1)
-            path.lineTo(p2)
-            path.lineTo(p3)
-            path.moveTo(p2)
-            path.lineTo(p4)
-            painter.setBrush(Qt.GlobalColor.transparent)
-            painter.drawPath(path)
-            painter.drawText(int(p1.x())+5,
-                             int(p1.y()),
-                             self.init_action)
+    class Connection(Relation):
+        def __init__(self, start_id, end_id, parent):
+            super().__init__(start_id, end_id, parent)
+            
+    class Text(Node):
+        """A component of a state machine."""
+        def __init__(self, rect, label, parent):
+            super().__init__(rect, label, parent)
+            #TODO adjust rect dimensions to text dimensions
+            self.n_type = "Text"
 
-        # Finally Draw standard Node superclass things (i.e. resizing handles)
-        super().draw(painter, is_selected)
-        painter.restore()
+        def draw(self, painter, theme, is_selected=False):
+            painter.setPen(theme.get_pen("Text"))
+            painter.drawText(self.rect, Qt.AlignmentFlag.AlignCenter, self.description)
+            super().draw(painter, is_selected)
 
-class Relation:
-    def __init__(self, start_id, end_id, parent=None):
-        self.start_id = start_id
-        self.end_id = end_id
-        self.description="Default description"
-        self.parent = parent
-        
-class Transition(Relation):
-    def __init__(self, start_id, end_id, label="New transition", condition="[cond]", action="action()"):
-        super().__init__(start_id, end_id)
-        self.pivot_point = QPointF(100,100)
-        self.label = label
-        self.condition = condition
-        self.action = action
+    class SvgNode(Node):
+        """A node that renders embedded raw SVG data within its bounding box."""
+        def __init__(self, rect, label, parent, filename=""):
+            super().__init__(rect, label, parent)
+            self.n_type = "SvgNode"
+            try:
+                with open(filename, "r", encoding="utf-8") as f:
+                    self.svg_data = f.read()
+            except FileNotFoundError:
+                self.svg_data = ""
 
-class Connection(Relation):
-    def __init__(self, start_id, end_id, parent=None):
-        super().__init__(start_id, end_id, parent)
-        
-class Text(Node):
-    """A component of a state machine."""
-    def __init__(self, rect, label="New Note", parent=None):
-        super().__init__(rect, label, parent)
-        #TODO adjust rect dimensions to text dimensions
-        self.n_type = "Text"
+            if self.svg_data:
+                renderer = QSvgRenderer(QByteArray(self.svg_data.encode('utf-8')))
+                if renderer.isValid():
+                    size = renderer.defaultSize()
+                    self.rect.setWidth(size.width())
+                    self.rect.setHeight(size.height())
 
-    def draw(self, painter, theme, is_selected=False):
-        painter.setPen(theme.get_pen("Text"))
-        painter.drawText(self.rect, Qt.AlignmentFlag.AlignCenter, self.description)
-        super().draw(painter, is_selected)
+        def draw(self, painter, theme, is_selected=False):
+            painter.save()
+            if self.svg_data:
+                renderer = QSvgRenderer(QByteArray(self.svg_data.encode('utf-8')))
+                if renderer.isValid():
+                    renderer.render(painter, self.rect)
+                else:
+                    painter.setBrush(QColor(200, 200, 200))
+                    painter.drawRect(self.rect)
+                    painter.drawText(self.rect, Qt.AlignmentFlag.AlignCenter, "Invalid SVG")
+            else:
+                painter.setBrush(QColor(200, 200, 200))
+                painter.drawRect(self.rect)
+                painter.drawText(self.rect, Qt.AlignmentFlag.AlignCenter, "No SVG Data")
+
+            super().draw(painter, theme, is_selected)
+            painter.restore()
 
 class EdiStyle:
     def __init__(self, theme_path="theme.json"):
@@ -681,7 +701,7 @@ class DrawingCanvas(QWidget):
         self.init()
     
     def init(self):
-        self.root_container = Node(QRectF(10,10,100,100), "System")
+        self.root_container = ec.Node(QRectF(10,10,100,100), "System", None)
         #self.root_container.attributes.append(Attribute("coder","EdiCoder.py"))
         self.current_parent = self.root_container
 
@@ -739,6 +759,7 @@ class DrawingCanvas(QWidget):
         # Restore the current_parent reference (must find the same node in the new tree)
         self.restore_parent_context(current_parent_id)
         self.update()
+        self.structure_changed.emit()
         self.status_callback("Undo performed.")
 
     def redo(self):
@@ -753,7 +774,54 @@ class DrawingCanvas(QWidget):
         
         self.restore_parent_context(current_parent_id)
         self.update()
+        self.structure_changed.emit()
         self.status_callback("Redo performed.")
+
+        
+    def move_node_order(self, node=None, direction="up"):
+        """Moves a node up (-1 index) or down (+1 index) one position in its parent's children list.
+        
+        :param node: Target Node object. If None, uses the currently selected canvas node.
+        :param direction: "up" to move towards index 0, or "down" to move towards the end.
+        """
+        # Default to currently selected node if none is explicitly passed
+        if node is None and self.selected_node_index is not None:
+            node = self.active_list[self.selected_node_index]
+
+        if not node or not node.parent:
+            return
+
+        children = node.parent.children
+        if node not in children:
+            return
+
+        idx = children.index(node)
+
+        # Move Up (towards index 0)
+        if direction == "up" and idx > 0:
+            self.save_snapshot()
+            children[idx], children[idx - 1] = children[idx - 1], children[idx]
+            
+            # Update selected node index if it's currently active on canvas
+            if self.selected_node_index == idx:
+                self.selected_node_index = idx - 1
+                
+            self.status_callback(f"Moved '{node.label}' up")
+            self.update()
+            self.structure_changed.emit()
+
+        # Move Down (towards last index)
+        elif direction == "down" and idx < len(children) - 1:
+            self.save_snapshot()
+            children[idx], children[idx + 1] = children[idx + 1], children[idx]
+            
+            # Update selected node index if it's currently active on canvas
+            if self.selected_node_index == idx:
+                self.selected_node_index = idx + 1
+                
+            self.status_callback(f"Moved '{node.label}' down")
+            self.update()
+            self.structure_changed.emit()
 
     def restore_parent_context(self, parent_id):
         """Ensures the view stays in the same subsystem after state restoration[cite: 171]."""
@@ -1271,7 +1339,7 @@ class DrawingCanvas(QWidget):
             node.description = data["description"]
             node.calculator = data["calc"]
             # Update Attributes
-            node.attributes = [Attribute(name, value) for name, value in data["attributes"]]
+            node.attributes = [ec.Attribute(name, value) for name, value in data["attributes"]]
             
             if node.n_type == "Process":
                 node.action = data["action"]
@@ -1323,6 +1391,7 @@ class DrawingCanvas(QWidget):
         
         # Detect if a selection modifier is held (using Shift as the professional standard)
         multi_select = event.modifiers() & Qt.KeyboardModifier.ShiftModifier
+        pan_Select = event.modifiers() & Qt.KeyboardModifier.ControlModifier
         
         id_map = {node.id: node for node in self.active_list}
         
@@ -1336,7 +1405,7 @@ class DrawingCanvas(QWidget):
                         self.status_callback(f"Source: {node.label}. Click the target state.")
                     else:
                         # Second click: Create the Transition
-                        new_tr = Transition(self.first_port_data, node.id)
+                        new_tr = ec.Transition(self.first_port_data, node.id, "transition", self.current_parent)
                         self.current_parent.transitions.append(new_tr)
                         self.status_callback(f"Transition created: {node.label}")
                             
@@ -1362,7 +1431,7 @@ class DrawingCanvas(QWidget):
                         self.status_callback("Cannot connect a port to itself.")
                     else:
                         # Create the connection object
-                        new_conn = Connection(self.first_port, port.id, self.current_parent)
+                        new_conn = ec.Connection(self.first_port, port.id, self.current_parent)
                                                     
                         self.current_parent.connections.append(new_conn)
                         self.status_callback(f"Connected to {port.parent.label} Port {port.label}")
@@ -1383,7 +1452,15 @@ class DrawingCanvas(QWidget):
                     self.is_resizing = True
                     self.active_handle = name
                     return
-        
+
+        # 7. If none of the above, then user is clicking on white canvas, and start panning
+        if pan_Select:
+            self.is_panning = True
+            self.selected_node_index = None
+            self.last_mouse_pos = current_raw_pos
+            self.update()
+            return
+
         # 4. --- Check for Nodes Selection ---
         for i in reversed(range(len(self.active_list))):
             if self.active_list[i].rect.contains(pos):
@@ -1404,45 +1481,25 @@ class DrawingCanvas(QWidget):
         self.selected_transition = self.get_transition_at_pos(pos, id_map)
         if self.selected_transition:
             self.selected_node_index = None # Deselect nodes
-
-            # Check if user clicked exactly on the pivot handle (the ellipse)
-            # We already calculated 'cp' in transition_path; let's check distance [cite: 89]
-            rect = self.transition_text_rect(id_map, self.selected_transition)
-            #print("transition clicked. is_moving_pivot = True")
+            self.status_callback(f"Selected Transition: {self.selected_transition.label}")
             if event.button() == Qt.MouseButton.RightButton:
                 self.open_transition_dialog(self.selected_transition)
             elif event.button() == Qt.MouseButton.LeftButton:
                 self.is_moving_pivot = True
             return
-            
-            self.status_callback(f"Selected Transition: {self.selected_transition.label}")
-            self.update()
-            if event.button() == Qt.MouseButton.RightButton:
-                tr = self.get_transition_at_pos(pos, id_map)
-                if tr:
-                    self.open_transition_dialog(tr)
-            return
-        
+                    
         # 6. Check for Connection Selection
         self.selected_connection = self.get_connection_at_pos(pos, id_map)
         if self.selected_connection:
             self.selected_node_index = None # Deselect nodes
             self.update()
             return
-        
-        # 7. If none of the above, then user is clicking on white canvas, and start panning
-        if event.button() == Qt.MouseButton.RightButton:
-            self.is_panning = True
-            self.selected_node_index = None
-            self.last_mouse_pos = current_raw_pos
 
         self.selected_node_index = None
             
         self.update()
         
     def mouseReleaseEvent(self, event):
-        #if self.is_dragging or self.is_resizing or self.is_moving_pivot:
-        #    self.save_snapshot() # Capture state for Undo
         self.is_dragging = self.is_resizing = self.is_panning = self.is_moving_pivot = False
 
     def mouseMoveEvent(self, event):
@@ -1538,7 +1595,7 @@ class DrawingCanvas(QWidget):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
         rnd = random.random()*100
         rect = QRectF(100+rnd, 100+rnd, 120, 80)
-        new_node = Process(rect, f"Proc_{len(self.active_list)}", self.current_parent)
+        new_node = ec.Process(rect, f"Proc_{len(self.active_list)}", self.current_parent)
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
@@ -1547,7 +1604,7 @@ class DrawingCanvas(QWidget):
     def add_textnote(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
         rect = QRectF(100, 100, 120, 80)
-        new_node = Text(rect, f"TextNote_{len(self.active_list)}", self.current_parent)
+        new_node = ec.Text(rect, f"TextNote_{len(self.active_list)}", self.current_parent)
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
@@ -1557,8 +1614,8 @@ class DrawingCanvas(QWidget):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
         rect = QRectF(100, 100, 120, 80)
         path, _ = QFileDialog.getOpenFileName(self, "Open SVG file", "", "SVG (*.svg)")
-        path = os.path.relpath(path)
-        new_node = SvgNode(rect, path)
+        #path = os.path.relpath(path)
+        new_node = ec.SvgNode(rect, path, self.current_parent, path)
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
@@ -1575,7 +1632,7 @@ class DrawingCanvas(QWidget):
         rect = QRectF(50, 50, 180, 100)
         
         # Pass self.current_parent as the parent of this new state
-        new_state = State(rect, f"State_{len(self.active_list)}", self.current_parent)
+        new_state = ec.State(rect, f"State_{len(self.active_list)}", self.current_parent)
         
         # Add to the list and update the UI
         self.current_parent.children.append(new_state)
@@ -1592,7 +1649,7 @@ class DrawingCanvas(QWidget):
         
         # Create the state at a default position within the local coordinates
         rect = QRectF(50, 50, 180, 100)
-        new_port = Port(rect, f"Input{len(self.active_list)}", "IN", self.current_parent)
+        new_port = ec.Port(rect, f"Input{len(self.active_list)}", "IN", self.current_parent)
         
         # Add to the list and update the UI
         self.current_parent.children.append(new_port)
@@ -1609,7 +1666,7 @@ class DrawingCanvas(QWidget):
         
         # Create the state at a default position within the local coordinates
         rect = QRectF(50, 50, 180, 100)
-        new_port = Port(rect, f"Output{len(self.active_list)}", "OUT", self.current_parent)
+        new_port = ec.Port(rect, f"Output{len(self.active_list)}", "OUT", self.current_parent)
         
         # Add to the list and update the UI
         self.current_parent.children.append(new_port)
@@ -1627,7 +1684,7 @@ class DrawingCanvas(QWidget):
         # Create the state at a default position within the local coordinates
         rnd = random.random()*50
         rect = QRectF(50+rnd, 50+rnd, 100,100)
-        new_reg = Register(rect, f"Register{len(self.active_list)}", "0", self.current_parent)
+        new_reg = ec.Register(rect, f"Register{len(self.active_list)}", "0", self.current_parent)
         
         # Add to the list and update the UI
         self.current_parent.children.append(new_reg)
@@ -1688,7 +1745,6 @@ class DrawingCanvas(QWidget):
         self.draw_diagram(painter, self.current_parent, False)
         self.draw_connections(painter, id_map, self.current_parent.connections)
         painter.restore()
-        
         painter.end()
 
         # 4. Push to Clipboard
@@ -1757,13 +1813,11 @@ class DrawingCanvas(QWidget):
             self.delete_connection_recursively(n, id)
 
     def delete(self):
-        
         # 1. Handle Node Deletion (Processes, States, etc.)
         if self.selected_node_index is not None:
             self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
             removed = self.active_list.pop(self.selected_node_index)
             #1. Delete Transitions in current level
-            transitions = [t for t in removed.parent.transitions if t.start_id==removed.id or t.end_id==removed.id]
             for i, tr in enumerate(removed.parent.transitions):
                 if tr.start_id==removed.id or tr.end_id==removed.id:
                     removed.parent.transitions.pop(i)
@@ -1850,6 +1904,8 @@ class DrawingCanvas(QWidget):
 
         # 2. Update the zoom level
         self.zoom *= factor
+        self.zoom = max(self.zoom, ZOOM_MIN)
+        self.zoom = min(self.zoom, ZOOM_MAX)
 
         # 3. Adjust pan so world_pos_before stays anchored under focus_pos
         self.pan = focus_pos / self.zoom - world_pos_before
@@ -1921,6 +1977,18 @@ class MainWindow(QMainWindow):
         self.tree_view.customContextMenuRequested.connect(self.on_tree_context_menu)
         left_layout.addWidget(self.tree_view)
 
+        # --- NEW: Up and Down Buttons ---
+        btn_layout = QHBoxLayout()
+        self.btn_tree_up = QPushButton("▲ Up")
+        self.btn_tree_up.clicked.connect(self.move_tree_item_up)
+        
+        self.btn_tree_down = QPushButton("▼ Down")
+        self.btn_tree_down.clicked.connect(self.move_tree_item_down)
+        
+        btn_layout.addWidget(self.btn_tree_up)
+        btn_layout.addWidget(self.btn_tree_down)
+        left_layout.addLayout(btn_layout)
+
         # --- 2. RIGHT SIDEBAR: Library Panel ---
         self.sidebar = QWidget()
         self.sidebar.setVisible(False)
@@ -1937,8 +2005,8 @@ class MainWindow(QMainWindow):
         
         # 2. Setup the Canvas
         self.canvas = DrawingCanvas(self.status_bar.showMessage)
-        self.canvas.root_container.attributes.append(Attribute("Coder","EdiCoder.py"))
-        self.canvas.root_container.attributes.append(Attribute("Author",os.getlogin()))
+        self.canvas.root_container.attributes.append(ec.Attribute("Coder","EdiCoder.py"))
+        self.canvas.root_container.attributes.append(ec.Attribute("Author",os.getlogin()))
         self.canvas.structure_changed.connect(self.on_structure_changed)
 
         # Add widgets to the splitter instead of the layout directly
@@ -2191,7 +2259,49 @@ class MainWindow(QMainWindow):
         self.canvas.pan = QPointF(0.0, 0.0)
         self.canvas.status_callback(f"Zoom{self.canvas.zoom}")
         self.canvas.update()
-    
+
+    def get_selected_tree_node(self):
+        """Helper to get the Node object currently selected in the TreeView."""
+        index = self.tree_view.currentIndex()
+        if not index.isValid():
+            return None
+        item = self.tree_model.itemFromIndex(index)
+        if not item:
+            return None
+        element = item.data(Qt.ItemDataRole.UserRole)
+        return element if isinstance(element, ec.Node) else None
+
+    def reselect_tree_node(self, target_node):
+        """Finds and re-selects the item matching target_node after the tree rebuilds."""
+        def find_item_recursive(parent_item):
+            for row in range(parent_item.rowCount()):
+                child = parent_item.child(row)
+                if child.data(Qt.ItemDataRole.UserRole) == target_node:
+                    return child
+                found = find_item_recursive(child)
+                if found:
+                    return found
+            return None
+
+        root_item = self.tree_model.invisibleRootItem()
+        matched_item = find_item_recursive(root_item)
+        if matched_item:
+            self.tree_view.setCurrentIndex(matched_item.index())
+
+    def move_tree_item_up(self):
+        """Moves the selected node up in its parent list and retains selection."""
+        node = self.get_selected_tree_node()
+        if node:
+            self.canvas.move_node_order(node, "up")
+            self.reselect_tree_node(node)
+
+    def move_tree_item_down(self):
+        """Moves the selected node down in its parent list and retains selection."""
+        node = self.get_selected_tree_node()
+        if node:
+            self.canvas.move_node_order(node, "down")
+            self.reselect_tree_node(node)
+
     def show_lib(self, visible):
         self.sidebar.setVisible(visible)
         # If using a QSplitter, you may want to refresh the sizes
@@ -2259,11 +2369,11 @@ class MainWindow(QMainWindow):
             return
 
         # 1. Right-clicked a Transition
-        if isinstance(element, Transition):
+        if isinstance(element, ec.Transition):
             self.canvas.open_transition_dialog(element)
 
         # 2. Right-clicked a Node (Process, State, Port, Register, Root container, etc.)
-        elif isinstance(element, Node):
+        elif isinstance(element, ec.Node):
             self.canvas.open_properties_dialog(element)
 
     def on_tree_node_selected(self, index):
@@ -2284,7 +2394,7 @@ class MainWindow(QMainWindow):
             self.canvas.selected_connection = None
 
         # Case B: Transition Selected
-        elif isinstance(element, Transition):
+        elif isinstance(element, ec.Transition):
             if element.parent:
                 self.canvas.current_parent = element.parent
             self.canvas.selected_node_index = None
@@ -2559,11 +2669,10 @@ class MainWindow(QMainWindow):
     def undo(self):
         self.canvas.undo()
         self.update()
-        self.canvas.structure_changed.emit()
 
     def redo(self):
+        self.canvas.redo()
         self.update()
-        self.canvas.structure_changed.emit()
         
     def file_new(self):
         """Resets the diagram to a blank state after user confirmation."""
@@ -2580,8 +2689,8 @@ class MainWindow(QMainWindow):
             self.path = "" 
             # 3. Call the existing init to reset the root container and lists 
             self.canvas.init()
-            self.canvas.root_container.attributes.append(Attribute("Coder","EdiCoder.py"))
-            self.canvas.root_container.attributes.append(Attribute("Author",os.getlogin()))
+            self.canvas.root_container.attributes.append(ec.Attribute("Coder","EdiCoder.py"))
+            self.canvas.root_container.attributes.append(ec.Attribute("Author",os.getlogin()))
             
             # 4. Clear undo/redo stacks if you implemented the history feature
             if hasattr(self.canvas, 'undo_stack'):
@@ -2638,7 +2747,8 @@ class MainWindow(QMainWindow):
                 init_action_el.text = node.init_action # Element text preserves newlines better than attributes
 
             if node.n_type == "SvgNode":
-                n_el.set("filename", node.filename)
+                svg_data_el = ET.SubElement(n_el, "SvgData")
+                svg_data_el.text = getattr(node, "svg_data", "")
             if node.n_type == "Port":
                 n_el.set("direction", node.direction)
                 n_el.set("class", node.n_class)
@@ -2685,10 +2795,9 @@ class MainWindow(QMainWindow):
         self.canvas.modified = False
 
     def parse_recursive(self, el, p=None):
-
         # PARSE CURRENT NODE
         if p is None:
-            p = Node(QRectF(0, 0, 0, 0), "LibraryRoot")
+            p = ec.Node(QRectF(0, 0, 0, 0), "LibraryRoot", None)
 
         # Restore common attributes
         p.id = el.get("id", str(uuid.uuid4()))
@@ -2696,81 +2805,89 @@ class MainWindow(QMainWindow):
         description_tag = el.find("Description")
         p.description = description_tag.text if description_tag is not None else el.get("description", "")
         
-        # --- load attributes
-        p.attributes = [] # Clear the default list
+        # Load attributes
+        p.attributes = []
         for attr_el in el.findall("Attribute"):
             name = attr_el.get("name")
             value = attr_el.get("value", "")
-            #print(f"found attribute {name}")
-            p.attributes.append(Attribute(name, value))
+            p.attributes.append(ec.Attribute(name, value))
 
-        #PARSE CHILDREN
+        # PARSE CHILDREN
         nodes = []
-        # Map XML tags to their respective Python classes
         tag_map = {
-            "Node": Node,
-            "Process": Process,
-            "State": State,
-            "Port": Port,
-            "Text": Text,
-            "SvgNode": SvgNode,
-            "Register": Register
+            "Node": ec.Node,
+            "Process": ec.Process,
+            "State": ec.State,
+            "Port": ec.Port,
+            "Text": ec.Text,
+            "SvgNode": ec.SvgNode,
+            "Register": ec.Register
         }
 
         for tag, cls in tag_map.items():
             for n_el in el.findall(tag):
-                r = QRectF(float(n_el.get("x")), float(n_el.get("y")), 
-                           float(n_el.get("w")), float(n_el.get("h")))
+                r = QRectF(float(n_el.get("x", 0)), float(n_el.get("y", 0)), 
+                           float(n_el.get("w", 100)), float(n_el.get("h", 100)))
                 
-                # Handle SvgNode specifically due to filename argument
-                if tag == "SvgNode":
-                    node = cls(r, n_el.get("filename"), n_el.get("label"), parent=p)
-                else:
-                    node = cls(r, n_el.get("label"), parent=p)
-                                    
-                if tag == "Process":
+                if tag == "Node":
+                    node = ec.Node(r, n_el.get("label"), parent=p)
+                elif tag == "Process":
+                    node = ec.Process(r, n_el.get("label"), parent=p)
                     action_tag = n_el.find("Action")
-                    if action_tag is not None:
-                        node.action = action_tag.text
-                    else:
-                        node.action = ""
+                    node.action = action_tag.text if action_tag is not None and action_tag.text is not None else ""
                 elif tag == "State":
+                    node = ec.State(r, n_el.get("label"), parent=p)
                     action_tag = n_el.find("Action")
-                    node.action = action_tag.text
-                    node.initial = True if n_el.get("initial")=="1" else False
+                    node.action = action_tag.text if action_tag is not None and action_tag.text is not None else ""
+                    node.initial = True if n_el.get("initial") == "1" else False
                     init_action_tag = n_el.find("InitAction")
                     if init_action_tag is None:
-                        #if not found, check old style, as attribute
                         init_action_tag = n_el.get("init_action")
-                    node.init_action = init_action_tag.text if init_action_tag is not None else ""
-                    
+                    node.init_action = init_action_tag.text if hasattr(init_action_tag, 'text') and init_action_tag.text is not None else (init_action_tag if isinstance(init_action_tag, str) else "")
                 elif tag == "Port":
+                    node = ec.Port(r, n_el.get("label"), parent=p)
                     node.direction = n_el.get("direction", "IN")
                     node.n_class = n_el.get("class", "int")
                 elif tag == "Register":
-                    node.value = n_el.get("value", 0)
+                    node = ec.Register(r, n_el.get("label"), parent=p, value=n_el.get("value", 0))
+                    node.n_class = n_el.get("class", "int")
+                elif tag == "SvgNode":
+                    node = ec.SvgNode(r, n_el.get("label"), parent=p)
+                    svg_data_tag = n_el.find("SvgData")
+                    if svg_data_tag is not None and svg_data_tag.text:
+                        node.svg_data = svg_data_tag.text
+                    else:
+                        # Backward compatibility: load from filename if present
+                        filename = n_el.get("filename", "")
+                        if filename and os.path.exists(filename):
+                            with open(filename, "r", encoding="utf-8") as f:
+                                node.svg_data = f.read()
 
-                # --- RECURSION ---
+                # RECURSION
                 node.children = self.parse_recursive(n_el, node)
-                
-                # --- LOAD LOCAL WIRING ---
-                # Transitions
-                for tr_el in n_el.findall("Transition"):
-                    condition_el = tr_el.find("Condition")
-                    action_el = tr_el.find("Action")
-                    tr = Transition(
-                        tr_el.get("start_id"), tr_el.get("end_id"),
-                        tr_el.get("label"),
-                        condition_el.text if condition_el is not None and condition_el.text is not None else tr_el.get("condition", ""),
-                        action_el.text if action_el is not None and action_el.text is not None else tr_el.get("action", "")
-                    )
-                    tr.pivot_point = QPointF(int(tr_el.get("x")),int(tr_el.get("y")))
-                    node.transitions.append(tr)
+                # Add the node to the parent's children list
                 nodes.append(node)
 
-        # Connections
+        # LOAD TRANSITIONS BELONGING TO CURRENT LEVEL (p)
+        for tr_el in el.findall("Transition"):
+            condition_el = tr_el.find("Condition")
+            action_el = tr_el.find("Action")
+            tr = ec.Transition(
+                tr_el.get("start_id"), 
+                tr_el.get("end_id"),
+                tr_el.get("label"),
+                p,
+                condition_el.text if condition_el is not None and condition_el.text is not None else tr_el.get("condition", ""),
+                action_el.text if action_el is not None and action_el.text is not None else tr_el.get("action", "")
+            )
+            x = float(tr_el.get("x", 100))
+            y = float(tr_el.get("y", 100))
+            tr.pivot_point = QPointF(x, y)
+            p.transitions.append(tr)
+
+        # LOAD CONNECTIONS
         for con_el in el.findall("Connection"):
-            con = Connection( con_el.get("start_id"), con_el.get("end_id"), p)
+            con = ec.Connection(con_el.get("start_id"), con_el.get("end_id"), p)
             p.connections.append(con)
 
         return nodes
