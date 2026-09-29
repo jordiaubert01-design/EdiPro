@@ -17,10 +17,10 @@
         <Action/>
         <InitAction>init_action()</InitAction>
       </State>
-      <Port id="d9de858a-cec5-4643-9d71-4e8eb2e53456" label="Input1" x="96" y="140" w="30" h="15" direction="IN" class="int" value="0">
+      <Port id="d9de858a-cec5-4643-9d71-4e8eb2e53456" label="Input1" x="96" y="140" w="30" h="15" direction="IN" class="int">
         <Description>Default description</Description>
       </Port>
-      <Port id="b1ca9d2d-3cb1-4ee5-bf54-69a791c3546c" label="Output1" x="588" y="173" w="30" h="15" direction="OUT" class="int" value="0">
+      <Port id="b1ca9d2d-3cb1-4ee5-bf54-69a791c3546c" label="Output1" x="588" y="173" w="30" h="15" direction="OUT" class="int">
         <Description>Default description</Description>
       </Port>
       <Transition start_id="04e88399-1178-413b-81e0-3bf3ce25108a" end_id="0f42f23e-2a31-4397-ad05-62388e317eef" label="New transition" x="411" y="318">
@@ -35,49 +35,49 @@ line()</Condition>
       <Process id="bd28ac5b-5a42-4425-9001-cf5dbfc4bf9b" label="Proc_6" x="299" y="383" w="120" h="80">
         <Description>Default description</Description>
         <Action/>
-        <Port id="c65d502b-8dd4-4ec9-925d-52409a6f5ab9" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int" value="0">
+        <Port id="c65d502b-8dd4-4ec9-925d-52409a6f5ab9" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
           <Description>Default description</Description>
         </Port>
-        <Port id="137cacce-ca8e-45ad-997b-a0cd49b2101b" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int" value="0">
+        <Port id="137cacce-ca8e-45ad-997b-a0cd49b2101b" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int">
           <Description>Default description</Description>
         </Port>
       </Process>
       <Process id="2a9f06b8-0764-4f35-b61c-f0d3508fdc95" label="Cos" x="409" y="85" w="168" h="114">
         <Description>calculates Cosinus</Description>
         <Action>Output=cos(input)</Action>
-        <Port id="41b738f5-f325-4f0f-85ba-119ca6575ff7" label="input" x="100" y="100" w="30" h="15" direction="IN" class="float32" value="0">
+        <Port id="41b738f5-f325-4f0f-85ba-119ca6575ff7" label="input" x="100" y="100" w="30" h="15" direction="IN" class="float32">
           <Description>Default description</Description>
         </Port>
-        <Port id="ee100f98-191d-4e46-9f1b-236bcf4f7c0d" label="output" x="500" y="100" w="30" h="15" direction="OUT" class="float32" value="0">
+        <Port id="ee100f98-191d-4e46-9f1b-236bcf4f7c0d" label="output" x="500" y="100" w="30" h="15" direction="OUT" class="float32">
           <Description>Default description</Description>
         </Port>
       </Process>
       <Process id="78b5474d-6c37-4974-9564-44b46d3306fb" label="Proc_7" x="684" y="289" w="128" h="111">
         <Description>Default description</Description>
         <Action/>
-        <Port id="3603e520-6fb0-418b-86e4-b688504d76a5" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int" value="0">
+        <Port id="3603e520-6fb0-418b-86e4-b688504d76a5" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
           <Description>Default description</Description>
         </Port>
-        <Port id="4ccab641-7e4d-4e9e-a69b-98143f4977b5" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int" value="0">
+        <Port id="4ccab641-7e4d-4e9e-a69b-98143f4977b5" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int">
           <Description>Default description</Description>
         </Port>
-        <Port id="50f9f614-d00e-4d12-8524-384d1b8b4191" label="Input2" x="50" y="50" w="30" h="15" direction="IN" class="int" value="0">
+        <Port id="50f9f614-d00e-4d12-8524-384d1b8b4191" label="Input2" x="50" y="50" w="30" h="15" direction="IN" class="int">
           <Description>Default description</Description>
         </Port>
-        <Port id="5e0769cf-f992-4796-b14c-c71823776d78" label="Input3" x="50" y="50" w="30" h="15" direction="IN" class="int" value="0">
+        <Port id="5e0769cf-f992-4796-b14c-c71823776d78" label="Input3" x="50" y="50" w="30" h="15" direction="IN" class="int">
           <Description>Default description</Description>
         </Port>
       </Process>
-      <Port id="7a1b975f-6848-46aa-976f-9dd6edafd821" label="Input1" x="222" y="134" w="30" h="15" direction="IN" class="int" value="0">
+      <Port id="7a1b975f-6848-46aa-976f-9dd6edafd821" label="Input1" x="222" y="134" w="30" h="15" direction="IN" class="int">
         <Description>Default description</Description>
       </Port>
-      <Port id="f266f187-a4ca-45d0-a0b2-d3aefe17bf4f" label="Input2" x="140" y="382" w="30" h="15" direction="IN" class="int" value="0">
+      <Port id="f266f187-a4ca-45d0-a0b2-d3aefe17bf4f" label="Input2" x="140" y="382" w="30" h="15" direction="IN" class="int">
         <Description>Default description</Description>
       </Port>
-      <Port id="d5a2014f-93db-4219-8932-9aeee84babd6" label="Output1" x="885" y="94" w="30" h="15" direction="OUT" class="int" value="0">
+      <Port id="d5a2014f-93db-4219-8932-9aeee84babd6" label="Output1" x="885" y="94" w="30" h="15" direction="OUT" class="int">
         <Description>Default description</Description>
       </Port>
-      <Port id="e22c9865-ff57-4f48-b0e5-f682bb91bc02" label="Output4" x="1006" y="467" w="30" h="15" direction="OUT" class="int" value="0">
+      <Port id="e22c9865-ff57-4f48-b0e5-f682bb91bc02" label="Output4" x="1006" y="467" w="30" h="15" direction="OUT" class="int">
         <Description>Default description</Description>
       </Port>
       <Connection start_id="ee100f98-191d-4e46-9f1b-236bcf4f7c0d" end_id="3603e520-6fb0-418b-86e4-b688504d76a5"/>
@@ -87,31 +87,68 @@ line()</Condition>
       <Connection start_id="4ccab641-7e4d-4e9e-a69b-98143f4977b5" end_id="e22c9865-ff57-4f48-b0e5-f682bb91bc02"/>
       <Connection start_id="ee100f98-191d-4e46-9f1b-236bcf4f7c0d" end_id="d5a2014f-93db-4219-8932-9aeee84babd6"/>
     </Process>
-    <Process id="b48139bd-32b3-432d-b1a4-a98d574a03a7" label="Proc_6" x="614" y="115" w="120" h="80">
+    <Process id="b48139bd-32b3-432d-b1a4-a98d574a03a7" label="Proc_6" x="665" y="105" w="176" h="107">
       <Description>Default description</Description>
       <Action/>
-      <Port id="17d4b9bd-34a2-423e-971b-db50c7096b90" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int" value="0">
+      <Port id="17d4b9bd-34a2-423e-971b-db50c7096b90" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
         <Description>Default description</Description>
       </Port>
-      <Port id="8a37974a-73c6-4c95-b4d7-fe0541971ff8" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int" value="0">
+      <Port id="8a37974a-73c6-4c95-b4d7-fe0541971ff8" label="Output1" x="860" y="177" w="30" h="15" direction="OUT" class="int">
         <Description>Default description</Description>
       </Port>
+      <Port id="0aefd906-3984-4f8e-bc36-7767fd3b10c8" label="Input3" x="104" y="181" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <SvgNode id="f5b1df52-d64d-47e5-9101-11dff9d42392" label="C:/Users/IDJA01/Dropbox/Jordi/Programacio/EdiPro/svg/AND_ANSI.svg" x="171" y="218" w="343" h="205">
+        <Description>Default description</Description>
+        <SvgData>&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;100&quot; height=&quot;50&quot; &gt;
+  &lt;path fill=&quot;none&quot; stroke=&quot;#000&quot; stroke-width=&quot;2&quot; d=&quot;M70 25h25M31 15H5M32 35H5&quot;/&gt;
+  &lt;path d=&quot;M30 5V45H50.47619c11.267908 0 20-9.000045 20-20s-8.732091-20-20-20H30zm2.857143 2.857143H50.47619c9.760663 0 16.666667 7.639955 16.666667 17.142857 0 9.502902-7.382195 17.142857-17.142857 17.142857H32.857143V7.857143z&quot; /&gt;
+&lt;/svg&gt;
+</SvgData>
+      </SvgNode>
+      <Process id="f5418736-9493-4d60-b37f-8278bcee89a7" label="blinking_led (copy)" x="440" y="387" w="129" h="122">
+        <Description>an led blinking</Description>
+        <Action/>
+        <State id="0e25bfa7-dc00-4c1a-a519-70cab3aa336e" label="Off" x="233" y="216" w="180" h="100" initial="1" init_action="">
+          <Description>LED is Off</Description>
+          <Action>led=0</Action>
+          <InitAction/>
+        </State>
+        <State id="63c77193-9ae4-4339-9777-e49e24d03b81" label="On" x="459" y="415" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action>led = 1</Action>
+          <InitAction>init_action()</InitAction>
+        </State>
+        <Port id="0264d8e2-c04b-4d61-8a7c-96c09132aae6" label="led" x="701" y="123" w="30" h="15" direction="OUT" class="int">
+          <Description>Default description</Description>
+        </Port>
+        <Transition start_id="0e25bfa7-dc00-4c1a-a519-70cab3aa336e" end_id="63c77193-9ae4-4339-9777-e49e24d03b81" label="" x="519" y="288">
+          <Condition>T&gt;=500</Condition>
+          <Action/>
+        </Transition>
+        <Transition start_id="63c77193-9ae4-4339-9777-e49e24d03b81" end_id="0e25bfa7-dc00-4c1a-a519-70cab3aa336e" label="" x="295" y="418">
+          <Condition>T&gt;=500</Condition>
+          <Action/>
+        </Transition>
+      </Process>
+      <Connection start_id="17d4b9bd-34a2-423e-971b-db50c7096b90" end_id="8a37974a-73c6-4c95-b4d7-fe0541971ff8"/>
     </Process>
-    <Port id="6849b626-0127-4ed3-bafa-2df1ac3fca4f" label="Input2" x="367" y="576" w="30" h="15" direction="IN" class="int" value="0">
+    <Port id="6849b626-0127-4ed3-bafa-2df1ac3fca4f" label="Input2" x="367" y="576" w="30" h="15" direction="IN" class="int">
       <Description>Default description</Description>
     </Port>
-    <Port id="e21c0fc6-29db-4f71-8292-ca79aa6e4256" label="Input3" x="67" y="314" w="30" h="15" direction="IN" class="int" value="0">
+    <Port id="e21c0fc6-29db-4f71-8292-ca79aa6e4256" label="Input3" x="67" y="314" w="30" h="15" direction="IN" class="int">
       <Description>Default description</Description>
     </Port>
-    <Port id="eb806d13-317e-4396-af5e-4f9cd369f9a6" label="Output4" x="998" y="485" w="30" h="15" direction="OUT" class="int" value="0">
+    <Port id="eb806d13-317e-4396-af5e-4f9cd369f9a6" label="Output4" x="1038" y="457" w="30" h="15" direction="OUT" class="int">
       <Description>Default description</Description>
     </Port>
-    <Port id="f2ebdce1-2a45-4b18-894b-028b7a90a42f" label="TextNote_7" x="1004" y="349" w="30" h="15" direction="OUT" class="int" value="0">
-      <Description>Default description</Description>
-    </Port>
-    <Port id="f2ebdce1-2a45-4b18-894b-028b7a90a42f" label="TextNote_7" x="1004" y="349" w="30" h="15" direction="OUT" class="int" value="0">
-      <Description>Default description</Description>
-    </Port>
+    <Text id="a7832158-d407-4390-9936-80c6b72d4371" label="TextNote_6" x="949" y="188" w="82" h="27">
+      <Description>Text Note</Description>
+    </Text>
     <Connection start_id="b1ca9d2d-3cb1-4ee5-bf54-69a791c3546c" end_id="7a1b975f-6848-46aa-976f-9dd6edafd821"/>
+    <Connection start_id="6849b626-0127-4ed3-bafa-2df1ac3fca4f" end_id="f266f187-a4ca-45d0-a0b2-d3aefe17bf4f"/>
+    <Connection start_id="e21c0fc6-29db-4f71-8292-ca79aa6e4256" end_id="d9de858a-cec5-4643-9d71-4e8eb2e53456"/>
+    <Connection start_id="e22c9865-ff57-4f48-b0e5-f682bb91bc02" end_id="eb806d13-317e-4396-af5e-4f9cd369f9a6"/>
   </Node>
 </EdiDiagram>

@@ -1,6 +1,7 @@
 # EdiPro - Dataflow & StateMachine Diagram Editor with code generation
 # Author: Jordi Aubert
 # 2026
+VERSION = 0.8
 
 import sys, os, math, base64, uuid, random, shutil, importlib.util
 import xml.etree.ElementTree as ET
@@ -11,13 +12,15 @@ import json
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QTableWidget, QTableWidgetItem, QHeaderView,
                              QPushButton, QMessageBox, QInputDialog, QHBoxLayout, QGridLayout, QHeaderView,
                              QFileDialog, QStatusBar, QDialog, QTabWidget, QLineEdit, QTextEdit,
-                             QListWidget, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox, QTreeView)
+                             QListWidget, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox, QTreeView,
+                             QComboBox)
 from PyQt6.QtGui import (QPainter, QColor, QPen, QBrush, QAction, QPainterPath, QPolygonF, QPixmap,
                             QPainterPathStroker, QFont, QStandardItemModel, QStandardItem)
 from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice, pyqtSignal, QByteArray
 from PyQt6.QtSvg import QSvgRenderer
 from airium import Airium
 import edi_license
+import EdiClasses as ec
 
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bounding box position
@@ -28,7 +31,6 @@ import edi_license
 #TODO Multiple selection
 #TODO Change color and thickness of any block/connection/etc.
 #TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
-#TODO Implement Library list, taking all .edi files in lib subfolder, so user can select library on a drop-down list
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -48,19 +50,15 @@ import edi_license
 #TODO Change order of items in each level, at the treeview
 #TODO Random crashes when copy/paste or undo/redo, because the copied object is not a deep copy, and when you delete the original, the copied object is also deleted. Solution: use copy.deepcopy() when copying objects
 #TODO Insert SGV picturs instead of hyperlinking them, so the diagram is fully portable with its images
+#TODO Implement Library list, taking all .edi files in lib subfolder, so user can select library on a drop-down list
 
-VERSION = 0.7
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
 ZOOM_MIN = 0.25
 
 EXPIRATION_DATE = datetime.date(2026,12,31) # Defines expiration date, to disable Saving after that time
 
-# Object classes of Edi Diagrams
-
-import base64, uuid, random
-from PyQt6.QtCore import QRectF
-
+##### Object classes of Edi Diagrams
 
 show_calculator = False 
 
@@ -109,7 +107,7 @@ class ec:
         def get_children_bounding_box(self):
             """Calculates the bounding box of child nodes (excluding boundary ports)."""
             # Exclude Port objects so boundary ports don't distort miniature scaling
-            spatial_children = [c for c in self.children if getattr(c, 'n_type', '') != "Port"]
+            spatial_children = [c for c in self.children if getattr(c, 'n_type', '') != "xx"]
             if not spatial_children:
                 spatial_children = self.children
 
@@ -231,7 +229,7 @@ class ec:
         def __init__(self, rect, label, parent, value):
             super().__init__(rect, label, parent)
             self.n_type = "Register"
-            self.n_class = "int_32" # to define class of a Port
+            self.n_class = "int" # to define class of a Register
             self.value = value
             self.rect.setWidth(40)
             self.rect.setHeight(15)
@@ -269,7 +267,7 @@ class ec:
             
     class Port(Node):
         """A specialized Node that acts as a signal port."""
-        def __init__(self, rect, label, parent, direction="IN", value=0):
+        def __init__(self, rect, label, parent, direction="IN", value="0"):
             super().__init__(rect, label, parent)
             self.n_type = "Port"
             self.value = value
@@ -434,8 +432,10 @@ class ec:
             super().draw(painter, theme, is_selected)
             painter.restore()
 
-class EdiStyle:
-    def __init__(self, theme_path="theme.json"):
+##### Other classes
+
+class Style:
+    def __init__(self, theme_path="themes.json"):
         with open(theme_path, 'r') as f:
             self.themes = json.load(f)
         self.active_theme = list(self.themes.keys())[0] # Default to first theme
@@ -464,6 +464,36 @@ class EdiStyle:
         val = self.themes[self.active_theme][category][key]
         return int(val)
     
+class Preferences:
+    def __init__(self, filename="edipro.json"):
+        self.filename = filename
+        self.data = {
+            "Theme": "Classic",
+            "Coder": "EdiCoder.py",
+            "Autoload": "Yes",
+            "Recent": ""
+        }
+        self.load()
+
+    def load(self):
+        if os.path.exists(self.filename):
+            try:
+                with open(self.filename, 'r') as f:
+                    self.data = json.load(f)
+            except Exception as e:
+                print(f"Error loading preferences: {e}")
+
+    def set_recent(self, new_recent):
+            self.data["Recent"] = new_recent
+
+    def save(self):
+        try:
+            with open(self.filename, 'w') as f:
+                json.dump(self.data, f, indent=2)
+                #print("preferences saved")
+        except Exception as e:
+            print(f"Error saving preferences: {e}")
+        
 class TransitionPropertiesDialog(QDialog):
     def __init__(self, transition, parent=None):
         super().__init__(parent)
@@ -546,7 +576,6 @@ class AboutDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
         buttons.accepted.connect(self.accept)
         self.layout.addWidget(buttons)
-
 
 class NodePropertiesDialog(QDialog):
     def __init__(self, node, parent=None):
@@ -697,7 +726,7 @@ class DrawingCanvas(QWidget):
     def __init__(self, status_callback):
         super().__init__()
         self.status_callback = status_callback
-        self.theme = EdiStyle(theme_path="themes.json")
+        self.theme = Style(theme_path="themes.json")
         self.init()
     
     def init(self):
@@ -1054,12 +1083,12 @@ class DrawingCanvas(QWidget):
 
             # 5. Render Miniature Transitions and Connections
             self.draw_transitions(painter, mini_id_map, parent_node.transitions)
-            self.draw_connections(painter, mini_id_map, parent_node.connections, mini=True)
+            self.draw_connections(painter, mini_id_map, parent_node.connections)
 
             # 6. Render Process and State Nodes (excluding boundary Port nodes)
             for child in parent_node.children:
-                if getattr(child, 'n_type', '') != "Port":
-                    child.draw(painter, self.theme, is_selected=False)
+                #if getattr(child, 'n_type', '') != "Port":
+                child.draw(painter, self.theme, is_selected=False)
 
         painter.restore()
 
@@ -1194,7 +1223,7 @@ class DrawingCanvas(QWidget):
 
         return QPointF(x, y)
 
-    def connection_path(self, id_map, connection, mini = False):
+    def connection_path(self, id_map, connection):
         ''' Returns the path of the connection, to be painted or check if it's pressed'''
         ''' If mini==True, connection points to the port position in the parent, not in the port position.'''
 
@@ -1217,7 +1246,10 @@ class DrawingCanvas(QWidget):
         else:
             # Anchor to the right edge of a child node
             port = id_map.get(connection.start_id)
-            p1 = QPointF(port.rect.x()+port.rect.width(), port.rect.y()+port.rect.height()/2)
+            if port:
+                p1 = QPointF(port.rect.x()+port.rect.width(), port.rect.y()+port.rect.height()/2)
+            else:
+                p1 = None
 
         # 3. Calculate P2 (End Point)
         if end_node:
@@ -1225,11 +1257,10 @@ class DrawingCanvas(QWidget):
         else:
             # Anchor to the left edge of a child node
             port = id_map.get(connection.end_id)
-            if mini:
-                p2 = self.calculate_child_port_edge(port.parent, connection.end_id, "IN")  #TODO Fix this. Where???
-                #p2 = QPointF(port.rect.x(), port.rect.y()+port.rect.height()/2)            #Remove when previous line works
-            else:
+            if port:
                 p2 = QPointF(port.rect.x(), port.rect.y()+port.rect.height()/2)
+            else:
+                p2 = None
 
         if p1 is None or p2 is None:
             return None
@@ -1277,38 +1308,42 @@ class DrawingCanvas(QWidget):
         for tr in transitions:
             path, cp, p_edge = self.transition_path(id_map, tr)
             
-            # 4. Draw the Bezier Curve to the EDGE, not the center
-            is_sel = (tr == getattr(self, 'selected_transition', None))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(color, 4.0 if is_sel else 1.5))
-            painter.drawPath(path)
-            
-            # 5. Draw Arrowhead at the EDGE
-            angle = math.atan2(p_edge.y() - cp.y(), p_edge.x() - cp.x())
-            sz = 12
-            ap1 = p_edge - QPointF(sz * math.cos(angle - math.pi/6), sz * math.sin(angle - math.pi/6))
-            ap2 = p_edge - QPointF(sz * math.cos(angle + math.pi/6), sz * math.sin(angle + math.pi/6))
-            painter.setBrush(color) 
-            painter.drawPolygon(QPolygonF([p_edge, ap1, ap2]))
-                            
-            # 6. Draw Labels
-            font_metrics = painter.fontMetrics()
-            text_lines = [tr.label]
-            text_lines.extend(f"[{line}]" for line in (tr.condition.splitlines() or [""]))
-            text_lines.extend(tr.action.splitlines() or [""])
-            text_rect = QRectF(cp.x(), cp.y() - font_metrics.ascent(),
-                               max(font_metrics.horizontalAdvance(line) for line in text_lines) + 5,
-                               len(text_lines) * font_metrics.lineSpacing())
-            #painter.setPen(theme.get_pen("Transition", False))
-            painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
-                             "\n".join(text_lines))
-            
+            if (path==None):
+                print("Path is None for transition:", tr.label)
+                continue
+            else:
+                # 4. Draw the Bezier Curve to the EDGE, not the center
+                is_sel = (tr == getattr(self, 'selected_transition', None))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(color, 4.0 if is_sel else 1.5))
+                painter.drawPath(path)
+                
+                # 5. Draw Arrowhead at the EDGE
+                angle = math.atan2(p_edge.y() - cp.y(), p_edge.x() - cp.x())
+                sz = 12
+                ap1 = p_edge - QPointF(sz * math.cos(angle - math.pi/6), sz * math.sin(angle - math.pi/6))
+                ap2 = p_edge - QPointF(sz * math.cos(angle + math.pi/6), sz * math.sin(angle + math.pi/6))
+                painter.setBrush(color) 
+                painter.drawPolygon(QPolygonF([p_edge, ap1, ap2]))
+                                
+                # 6. Draw Labels
+                font_metrics = painter.fontMetrics()
+                text_lines = [tr.label]
+                text_lines.extend(f"[{line}]" for line in (tr.condition.splitlines() or [""]))
+                text_lines.extend(tr.action.splitlines() or [""])
+                text_rect = QRectF(cp.x(), cp.y() - font_metrics.ascent(),
+                                max(font_metrics.horizontalAdvance(line) for line in text_lines) + 5,
+                                len(text_lines) * font_metrics.lineSpacing())
+                #painter.setPen(theme.get_pen("Transition", False))
+                painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                                "\n".join(text_lines))
+                
         painter.restore()        
 
-    def draw_connections(self, painter, id_map, connections, mini=False):
+    def draw_connections(self, painter, id_map, connections):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         for conn in connections:
-            path = self.connection_path(id_map, conn, mini)
+            path = self.connection_path(id_map, conn)
             if path is not None:
                 is_sel = (conn == getattr(self, 'selected_connection', None))
                 painter.setPen(self.theme.get_pen("Connection", is_sel))
@@ -1487,7 +1522,7 @@ class DrawingCanvas(QWidget):
             elif event.button() == Qt.MouseButton.LeftButton:
                 self.is_moving_pivot = True
             return
-                    
+
         # 6. Check for Connection Selection
         self.selected_connection = self.get_connection_at_pos(pos, id_map)
         if self.selected_connection:
@@ -1649,7 +1684,7 @@ class DrawingCanvas(QWidget):
         
         # Create the state at a default position within the local coordinates
         rect = QRectF(50, 50, 180, 100)
-        new_port = ec.Port(rect, f"Input{len(self.active_list)}", "IN", self.current_parent)
+        new_port = ec.Port(rect, f"Input{len(self.active_list)}", self.current_parent, "IN", "0")
         
         # Add to the list and update the UI
         self.current_parent.children.append(new_port)
@@ -1666,7 +1701,7 @@ class DrawingCanvas(QWidget):
         
         # Create the state at a default position within the local coordinates
         rect = QRectF(50, 50, 180, 100)
-        new_port = ec.Port(rect, f"Output{len(self.active_list)}", "OUT", self.current_parent)
+        new_port = ec.Port(rect, f"Output{len(self.active_list)}", self.current_parent, "OUT", "0")
         
         # Add to the list and update the UI
         self.current_parent.children.append(new_port)
@@ -1684,7 +1719,7 @@ class DrawingCanvas(QWidget):
         # Create the state at a default position within the local coordinates
         rnd = random.random()*50
         rect = QRectF(50+rnd, 50+rnd, 100,100)
-        new_reg = ec.Register(rect, f"Register{len(self.active_list)}", "0", self.current_parent)
+        new_reg = ec.Register(rect, f"Register{len(self.active_list)}", self.current_parent, "0")
         
         # Add to the list and update the UI
         self.current_parent.children.append(new_reg)
@@ -1714,9 +1749,10 @@ class DrawingCanvas(QWidget):
         self.status_bar.showMessage("Connection Mode: Click the start port.")
     
     def copy(self):
-        self.clipboard = copy.deepcopy(self.active_list[self.selected_node_index])
-        self.status_callback(f"copied: {self.active_list[self.selected_node_index].label}")
-        self.update()
+        if self.selected_node_index is not None:
+            self.clipboard = copy.deepcopy(self.active_list[self.selected_node_index])
+            self.status_callback(f"copied: {self.active_list[self.selected_node_index].label}")
+            self.update()
 
     def copy_img(self):
         """Renders the current canvas view to a pixmap and copies it to the clipboard."""
@@ -1756,6 +1792,10 @@ class DrawingCanvas(QWidget):
     def paste(self):
         self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
         # 1. Create a deep copy of the clipboard item
+        if not hasattr(self, 'clipboard') or self.clipboard is None:
+            self.status_callback("Clipboard is empty. Copy a node first.")
+            return
+        
         new_node = copy.deepcopy(self.clipboard)
                 
         # 2. Map old IDs to new UUIDs
@@ -1832,24 +1872,19 @@ class DrawingCanvas(QWidget):
             #2.3. Delete Ports and Registers including connections in current level and parent level
             if removed.n_type in {"Port", "Register"}:
                 ids_ports_to_delete.append(removed.id)
-                #print(f"removed port {removed.label}")
 
             #2.4 for all connections nodes, check macthes with 'ids_ports_to_delete'
             connections_to_delete = []
             for i, c in enumerate(reversed(removed.parent.connections)):
                 if c.start_id in ids_ports_to_delete or c.end_id in ids_ports_to_delete:
-                    #connections_to_delete.append(c)
                     removed.parent.connections.remove(c)
-                    #print(f"removed connection {i}")
                     
             #2.5 for all connections nodes in previous level, check macthes with 'ids_ports_to_delete'
             connections_to_delete = []
             if (removed.parent.parent):
                 for i, c in enumerate(reversed(removed.parent.parent.connections)):
                     if c.start_id in ids_ports_to_delete or c.end_id in ids_ports_to_delete:
-                        #connections_to_delete.append(c)
                         removed.parent.parent.connections.remove(c)
-                        #print(f"removed connection {i}")
                     
             self.status_callback(f"Deleted {removed.label} Node")
             self.selected_node_index = None
@@ -1913,36 +1948,6 @@ class DrawingCanvas(QWidget):
         self.status_callback(f"Zoom: {self.zoom:.2f}")
         self.update()
 
-class Preferences:
-    def __init__(self, filename="edipro.json"):
-        self.filename = filename
-        self.data = {
-            "Theme": "Classic",
-            "Coder": "EdiCoder.py",
-            "Autoload": "Yes",
-            "Recent": ""
-        }
-        self.load()
-
-    def load(self):
-        if os.path.exists(self.filename):
-            try:
-                with open(self.filename, 'r') as f:
-                    self.data = json.load(f)
-            except Exception as e:
-                print(f"Error loading preferences: {e}")
-
-    def set_recent(self, new_recent):
-            self.data["Recent"] = new_recent
-
-    def save(self):
-        try:
-            with open(self.filename, 'w') as f:
-                json.dump(self.data, f, indent=2)
-                print("preferences saved")
-        except Exception:
-            pass
-        
 class MainWindow(QMainWindow):
 
     # Inside MainWindow.__init__ around line 580
@@ -1996,6 +2001,11 @@ class MainWindow(QMainWindow):
         sidebar_layout = QVBoxLayout(self.sidebar)
         
         sidebar_layout.addWidget(QLabel("<b>Library</b>"))
+
+        self.library_combo = QComboBox()
+        self.library_combo.currentIndexChanged.connect(self.load_library)
+        sidebar_layout.addWidget(self.library_combo)
+
         self.library_list = QListWidget()
         sidebar_layout.addWidget(self.library_list)
         
@@ -2015,15 +2025,14 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(self.canvas)
         self.splitter.addWidget(self.sidebar)
 
-        # Set initial sizes (Canvas gets more space than Library)
-        # These values are weights; [800, 200] means 80% canvas, 20% library
+        # Set initial sizes (Canvas gets more space than Treeview and Library)
         self.splitter.setSizes([200, 700, 200])
 
         # Add the splitter to the main layout
         main_layout.addWidget(self.splitter)
 
         self.create_menus()
-        self.load_library()
+        self.populate_libraries()
 
         # 2. Apply the saved theme to the canvas 
         self.prefs = Preferences()
@@ -2745,14 +2754,13 @@ class MainWindow(QMainWindow):
                 n_el.set("init_action", node.init_action)
                 init_action_el = ET.SubElement(n_el, "InitAction")
                 init_action_el.text = node.init_action # Element text preserves newlines better than attributes
-
-            if node.n_type == "SvgNode":
+            elif node.n_type == "SvgNode":
                 svg_data_el = ET.SubElement(n_el, "SvgData")
                 svg_data_el.text = getattr(node, "svg_data", "")
-            if node.n_type == "Port":
+            elif node.n_type == "Port":
                 n_el.set("direction", node.direction)
                 n_el.set("class", node.n_class)
-            if node.n_type in {"Register", "Port"}:               
+            elif node.n_type in {"Register", "Port"}:               
                 n_el.set("class", node.n_class)
                 n_el.set("value", str(node.value))
 
@@ -2831,6 +2839,8 @@ class MainWindow(QMainWindow):
                 
                 if tag == "Node":
                     node = ec.Node(r, n_el.get("label"), parent=p)
+                elif tag == "Text":
+                    node = ec.Text(r, n_el.get("label"), parent=p)
                 elif tag == "Process":
                     node = ec.Process(r, n_el.get("label"), parent=p)
                     action_tag = n_el.find("Action")
@@ -2928,11 +2938,39 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Could not load XML: {e}")
             
-    def load_library(self):
-        """Loads all diagram components from library.xml into the sidebar."""
-        path = "library.xdi"
+    def populate_libraries(self):
+        """Finds available XDI libraries and loads the first one by default."""
+        libs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "libs")
+        paths = [
+            os.path.join(libs_dir, filename)
+            for filename in sorted(os.listdir(libs_dir))
+            if filename.lower().endswith(".xdi")
+        ] if os.path.isdir(libs_dir) else []
+
+        self.library_combo.blockSignals(True)
+        self.library_combo.clear()
+        for path in paths:
+            self.library_combo.addItem(os.path.splitext(os.path.basename(path))[0], path)
+        self.library_combo.setEnabled(bool(paths))
+        self.library_combo.blockSignals(False)
+
+        if paths:
+            self.load_library()
+        else:
+            self.library_items = []
+            self.library_list.clear()
+            self.status_bar.showMessage("No library files found in ./libs.")
+
+    def load_library(self, index=None):
+        """Loads the selected XDI library into the sidebar."""
+        path = self.library_combo.currentData()
+        self.library_items = []
+        self.library_list.clear()
+        if not path:
+            return
+
         if not os.path.exists(path):
-            self.status_bar.showMessage("Library file not found.")
+            self.status_bar.showMessage(f"Library file not found: {path}")
             return
 
         try:
@@ -2945,7 +2983,6 @@ class MainWindow(QMainWindow):
                 # the result directly to the canvas
                 self.library_items = self.parse_recursive(root_node_xml)
                 
-                self.library_list.clear()
                 for item in self.library_items:
                     self.library_list.addItem(item.label)
         except Exception as e:
@@ -3028,7 +3065,8 @@ class MainWindow(QMainWindow):
             event.accept()  # Close without saving
         else:
             event.ignore()  # Keep the window open
-            
+
+# Main       
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = MainWindow()

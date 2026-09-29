@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EdiDiagram>
+  <Node id="a954a519-7d06-40ee-ae79-e66a4344ea79" label="System" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Attribute name="Coder" value="EdiCoder.py"/>
+    <Attribute name="Author" value="IDJA01"/>
+    <Process id="afa3833a-6c10-4766-af6b-7fd577eafe78" label="blinking_led" x="281" y="141" w="277" h="243">
+      <Description>an led blinking</Description>
+      <Action/>
+      <Port id="b5420ad8-9401-4b02-93be-49a2d7b76bee" label="led" x="701" y="123" w="30" h="15" direction="OUT" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <State id="3a8c6e6a-781f-4a08-b3a1-cae6e50726ff" label="Off" x="233" y="216" w="180" h="100" initial="1" init_action="">
+        <Description>LED is Off</Description>
+        <Action>led=0</Action>
+        <InitAction/>
+      </State>
+      <State id="c21c1a97-8241-402f-a3a4-092030e7a926" label="On" x="459" y="415" w="180" h="100" initial="0" init_action="init_action()">
+        <Description>Default description</Description>
+        <Action>led = 1</Action>
+        <InitAction>init_action()</InitAction>
+      </State>
+      <Transition start_id="3a8c6e6a-781f-4a08-b3a1-cae6e50726ff" end_id="c21c1a97-8241-402f-a3a4-092030e7a926" label="" x="519" y="288">
+        <Condition>T&gt;=500</Condition>
+        <Action/>
+      </Transition>
+      <Transition start_id="c21c1a97-8241-402f-a3a4-092030e7a926" end_id="3a8c6e6a-781f-4a08-b3a1-cae6e50726ff" label="" x="295" y="418">
+        <Condition>T&gt;=500</Condition>
+        <Action/>
+      </Transition>
+    </Process>
+  </Node>
+</EdiDiagram>
