@@ -17,9 +17,9 @@ from PyQt6.QtGui import (QPainter, QColor, QPen, QBrush, QAction, QPainterPath, 
                             QPainterPathStroker, QFont, QStandardItemModel, QStandardItem)
 from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice, pyqtSignal, QByteArray
 from PyQt6.QtSvg import QSvgRenderer
-from airium import Airium
 import edi_license
 import EdiClasses as ec
+import EdiDocGen
 
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bounding box position
@@ -2474,201 +2474,14 @@ class MainWindow(QMainWindow):
         self.canvas.first_port_data = None
         self.status_bar.showMessage("Connection Mode: Click the start port of a node.")
 
-    def export_full_report(self, path):
-        a = Airium()
-        
-        def get_level_image_b64(parent_node):
-            """Captures a localized image of the children within a parent node."""
-            bbox = parent_node.get_children_bounding_box()
-            margin = 20
-            export_rect = bbox.adjusted(-margin, -margin, margin, margin)
-            
-            pixmap = QPixmap(int(export_rect.width()), int(export_rect.height()))
-            pixmap.fill(Qt.GlobalColor.white)
-            
-            painter = QPainter(pixmap)
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.translate(-export_rect.topLeft())
-            
-            level_id_map = {node.id: node for node in parent_node.children}
-            self.canvas.draw_transitions(painter, level_id_map, parent_node.transitions)
-            self.canvas.draw_connections(painter, level_id_map, parent_node.connections)
-            
-            for child in parent_node.children:
-                child.draw(painter, self.canvas.theme, False)
-                if child.children:
-                    self.canvas.draw_miniature(painter, child)
-            painter.end()
-
-            buffer = QBuffer()
-            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-            pixmap.save(buffer, "PNG")
-            return base64.b64encode(buffer.data().data()).decode("utf-8")
-
-        def build_toc(node):
-            """Generates the Table of Contents links."""
-            with a.li():
-                a.a(_t=node.label, href=f"#section-{node.id}")
-                sub_processes = [n for n in node.children if n.n_type == "Process"]
-                if sub_processes:
-                    with a.ul():
-                        for sub in sub_processes:
-                            build_toc(sub)
-                            
-        def render_level_content(node, depth=0):
-            """Recursive function to render HTML content and detail tables for each level."""
-            with a.div(id=f"section-{node.id}", klass="level-section"):
-                title_prefix = "Root System" if node.parent is None else "Subsystem"
-                a.h2(_t=f"{title_prefix}: {node.label}")
-                
-                desc = node.description if node.description else "No description available."
-                action = getattr(node, 'action', '')
-                a.p(_t=f"Description: {desc}")
-                if action and action.strip():
-                    a.p(_t="Continuous Action Logic:")
-                    a.p(_t=f"{action}", klass="code-text")
-
-                if node.children:
-                    img_data = get_level_image_b64(node)
-                    with a.div(klass="diagram-wrapper"):
-                        a.img(src=f"data:image/png;base64,{img_data}", alt=f"{node.label} diagram")
-
-                # 1. Interface Ports Section
-                ports = [n for n in node.children if n.n_type == "Port"]
-                if ports:
-                    a.h3(_t="Interface Definition (Ports)")
-                    with a.table(klass="report-table"):
-                        with a.tr():
-                            a.th(_t="Direction"); a.th(_t="Port Name"); a.th(_t="Type"); a.th(_t="Value"); a.th(_t="Description")
-                        for p in ports:
-                            with a.tr():
-                                a.td(_t=p.direction)
-                                a.td(_t=p.label)
-                                a.td(_t=getattr(p, 'n_class', 'N/A'))
-                                a.td(_t=str(getattr(p, 'value', 0)))
-                                a.td(_t=p.description)
-
-                # 2. Registers Section
-                registers = [n for n in node.children if n.n_type == "Register"]
-                if registers:
-                    a.h3(_t="Internal Registers")
-                    with a.table(klass="report-table"):
-                        with a.tr():
-                            a.th(_t="Register Name"); a.th(_t="Type"); a.th(_t="Value"); a.th(_t="Description")
-                        for r in registers:
-                            with a.tr():
-                                a.td(_t=r.label)
-                                a.td(_t=getattr(r, 'n_class', 'N/A'))
-                                a.td(_t=str(getattr(r, 'value', 0)))
-                                a.td(_t=r.description)
-
-                # 3. State Machine Section
-                states = [n for n in node.children if n.n_type == "State"]
-                if states:
-                    a.h3(_t="State Machine Logic")
-                    with a.table(klass="report-table"):
-                        with a.tr():
-                            a.th(_t="State"); a.th(_t="Action Script"); a.th(_t="Initial"); a.th(_t="Init Action"); a.th(_t="Description")
-                        for s in states:
-                            with a.tr():
-                                a.td(_t=s.label)
-                                with a.td(klass="code-text"):
-                                    a(s.action if s.action else "")
-                                a.td(_t="Yes" if s.initial else "No")
-                                with a.td(klass="code-text"):
-                                    a(getattr(s, 'init_action', '') if getattr(s, 'init_action', '') else "")
-                                a.td(_t=s.description)
-
-                # 4. Transitions Section
-                if node.transitions:
-                    a.h3(_t="Transitions")
-                    id_map = {child.id: child.label for child in node.children}
-                    with a.table(klass="report-table"):
-                        with a.tr():
-                            a.th(_t="Label"); a.th(_t="Source State"); a.th(_t="Target State"); a.th(_t="Condition"); a.th(_t="Action")
-                        for tr in node.transitions:
-                            src_label = id_map.get(tr.start_id, tr.start_id)
-                            tgt_label = id_map.get(tr.end_id, tr.end_id)
-                            with a.tr():
-                                a.td(_t=tr.label)
-                                a.td(_t=src_label)
-                                a.td(_t=tgt_label)
-                                with a.td(klass="code-text"):
-                                    a(tr.condition if tr.condition else "")
-                                with a.td(klass="code-text"):
-                                    a(tr.action if tr.action else "")
-
-                # 5. Inter-component Connections Section
-                if node.connections:
-                    a.h3(_t="Signal Connections")
-                    
-                    def resolve_endpoint(endpoint_id):
-                        for child in node.children:
-                            if child.id == endpoint_id:
-                                return child.label
-                            for sub in child.children:
-                                if sub.id == endpoint_id:
-                                    return f"{child.label}.{sub.label}"
-                        return endpoint_id
-
-                    with a.table(klass="report-table"):
-                        with a.tr():
-                            a.th(_t="Source Component / Port"); a.th(_t="Target Component / Port")
-                        for conn in node.connections:
-                            src = resolve_endpoint(conn.start_id)
-                            tgt = resolve_endpoint(conn.end_id)
-                            with a.tr():
-                                a.td(_t=src)
-                                a.td(_t=tgt)
-
-                a.a(_t="↑ Back to Table of Contents", href="#toc", klass="back-link")
-
-                # Recursive call for sub-processes
-                for child in node.children:
-                    if child.n_type == "Process":
-                        render_level_content(child, depth + 1)
-
-        # Generate HTML Document
-        a('<!DOCTYPE html>')
-        with a.html():
-            with a.head():
-                a.meta(charset="utf-8")
-                a.title(_t=f"Edi System Documentation - {self.canvas.root_container.label}")
-                with a.style():
-                    a('''
-                        body { font-family: 'Segoe UI', sans-serif; padding: 40px; color: #333; line-height: 1.6; }
-                        #toc { background: #f8f9fa; padding: 20px; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 40px; }
-                        .level-section { border-top: 3px solid #3498db; margin-top: 50px; padding-top: 20px; }
-                        .diagram-wrapper { text-align: center; background: white; border: 1px solid #eee; padding: 20px; margin: 20px 0; }
-                        .report-table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-                        .report-table th, .report-table td { border: 1px solid #ddd; padding: 12px; }
-                        .report-table th { background-color: #3498db; color: white; }
-                        .code-text { font-family: 'Consolas', monospace; background: #f4f4f4; white-space: pre-wrap; font-size: 0.9em; }
-                        .back-link { font-size: 0.8em; color: #3498db; text-decoration: none; display: block; margin-top: 10px; }
-                    ''')
-
-            with a.body():
-                a.h1(_t=f"Edi System : {self.canvas.root_container.label}")
-                with a.div(id="toc"):
-                    a.h2(_t="Table of Contents")
-                    with a.ul():
-                        build_toc(self.canvas.root_container)
-                
-                # Render full documentation content starting at root
-                render_level_content(self.canvas.root_container)
-
-        # Write to HTML File
-        if path:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(str(a))
-            self.status_bar.showMessage(f"Full report saved to {path}")
-
     def doc_gen_html(self):
-        #path, _ = QFileDialog.getSaveFileName(self, "Save HTML Document", "", "HTML (*.html)")
-        #path = "doc.html"
         path = self.path + ".html"
-        #edi_doc_gen.edi_doc_gen_html(self.canvas.root_container, path)
-        self.export_full_report(path)
+        EdiDocGen.generate_html_report(
+            self.canvas.root_container,
+            self.canvas,
+            path,
+            self.status_bar.showMessage,
+        )
 
     def properties(self):
         self.canvas.open_properties_dialog(self.canvas.root_container)
