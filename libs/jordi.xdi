@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EdiDiagram>
+  <Node id="7a073b6e-edca-4bc8-adfc-211bb2c4393d" label="System" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Attribute name="Coder" value="EdiCoder.py"/>
+    <Attribute name="Author" value="IDJA01"/>
+    <Process id="73603a8c-0f7b-44d1-a21d-c15eec564091" label="Proc_0" x="349" y="216" w="120" h="80">
+      <Description>Default description</Description>
+      <Action/>
+      <Port id="85bf65c2-262c-4a92-b08e-0e2acf731f68" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="89e153fe-da74-47d4-b903-5b0ed85ec592" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
+    <Process id="40c5ad3b-72f1-47c1-b458-a916d7a759ce" label="Proc_1" x="365" y="343" w="120" h="80">
+      <Description>Default description</Description>
+      <Action/>
+      <Port id="de548907-566e-48b5-a47c-6a6d564338ab" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="511901f0-de6c-4d43-ab5b-86299036f0da" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
+    <Process id="6c30bf75-13d4-4013-a2be-b01779287292" label="Proc_2" x="340" y="478" w="120" h="80">
+      <Description>Default description</Description>
+      <Action/>
+      <Port id="a2ca4009-bb4d-438b-afe4-60508c3dc1f7" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="ff326954-a311-4e7e-8d9b-8223319d6faa" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
+    <Process id="e4ec1ff7-e3a2-4c43-beaa-eddc3cb210ec" label="Proc_3" x="380" y="593" w="120" h="80">
+      <Description>Default description</Description>
+      <Action/>
+      <Port id="7fc61f55-f130-46f9-b7db-76804ef142d1" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="f06dbf04-0db8-490f-81a6-f6eeff3546e0" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
+  </Node>
+</EdiDiagram>

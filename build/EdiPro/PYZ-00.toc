@@ -1,6 +1,6 @@
 ('C:\\Users\\IDJA01\\Dropbox\\Jordi\\Programacio\\EdiPro\\build\\EdiPro\\PYZ-00.pyz',
- [('EdiCoder',
-   'C:\\Users\\IDJA01\\Dropbox\\Jordi\\Programacio\\EdiPro\\EdiCoder.py',
+ [('EdiClasses',
+   'C:\\Users\\IDJA01\\Dropbox\\Jordi\\Programacio\\EdiPro\\EdiClasses.py',
    'PYMODULE'),
   ('PyQt6',
    'C:\\soft\\Python\\Python311\\Lib\\site-packages\\PyQt6\\__init__.py',

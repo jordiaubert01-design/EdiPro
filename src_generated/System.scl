@@ -1,0 +1,187 @@
+// ========================================================
+// Auto-generated SCL Code from EdiPro Diagram C:\Users\IDJA01\Dropbox\Jordi\Programacio\EdiPro\src_generated\System.scl
+// Target System: Siemens S7-1200 / S7-1500 / S7-300 / S7-400
+// Generation Date: 2026-10-03
+// Coder : EdiCoderSCL.py
+// Author : IDJA01
+// ========================================================
+
+DATA_BLOCK "EdiPro_Globals"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR
+      T : DINT := 0; // System Timer Quanta
+      wire_ee100f98__3603e520 : REAL := 0.0;
+      wire__137cacce__50f9f614 : REAL := 0.0;
+      wire__7a1b975f__41b738f5 : REAL := 0.0;
+      wire_f266f187_c65d502b : REAL := 0.0;
+      wire__4ccab641_e22c9865 : REAL := 0.0;
+      wire_ee100f98_d5a2014f : REAL := 0.0;
+      wire__17d4b9bd__8a37974a : REAL := 0.0;
+      wire_b1ca9d2d__7a1b975f : REAL := 0.0;
+      wire__6849b626_f266f187 : REAL := 0.0;
+      wire_e21c0fc6_d9de858a : REAL := 0.0;
+      wire_e22c9865_eb806d13 : REAL := 0.0;
+      Server_current_state : INT := 1;
+      Server_State_2_current_state : INT := 1;
+      blinking_led__copy__current_state : INT := 1;
+      Input2 : INT := 0.0;
+      Input3 : INT := 0.0;
+      Output4 : INT := 0.0;
+   END_VAR
+BEGIN
+END_DATA_BLOCK
+
+// --- Process Functions ---
+
+FUNCTION "Server_Step" : VOID
+TITLE = "Server Process Function"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      Input1 : INT;
+      Output1 : INT;
+   END_VAR
+BEGIN
+    Input1 := "EdiPro_Globals".wire_e21c0fc6_d9de858a; // Read input from wire
+
+    // Continuous Process Logic
+    acció;
+
+    CASE "EdiPro_Globals".Server_current_state OF
+        1: // State: Server_State_2
+            // --- Inner Nested State Machine Logic ---
+            CASE "EdiPro_Globals".Server_State_2_current_state OF
+                1: // State: Server_State_2_State_0
+                2: // State: Server_State_2_State_1
+                3: // State: Server_State_2_State_2
+            END_CASE;
+            IF TRUE THEN
+                "EdiPro_Globals".Server_current_state := 2; // -> Server_State_3
+                "EdiPro_Globals".T := 0;
+            END_IF;
+        2: // State: Server_State_3
+    END_CASE;
+    "EdiPro_Globals".T := "EdiPro_Globals".T + 10;
+    "EdiPro_Globals".wire_b1ca9d2d__7a1b975f := Output1; // Write output to wire
+END_FUNCTION
+
+FUNCTION "Proc_6_Step" : VOID
+TITLE = "Proc_6 Process Function"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      Input1 : INT;
+      Output1 : INT;
+   END_VAR
+BEGIN
+    Input1 := "EdiPro_Globals".wire_f266f187_c65d502b; // Read input from wire
+    "EdiPro_Globals".wire__137cacce__50f9f614 := Output1; // Write output to wire
+END_FUNCTION
+
+FUNCTION "Cos_Step" : VOID
+TITLE = "Cos Process Function"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      input : REAL;
+      output : REAL;
+   END_VAR
+BEGIN
+    input := "EdiPro_Globals".wire__7a1b975f__41b738f5; // Read input from wire
+
+    // Continuous Process Logic
+    Output := cos(input);
+
+    "EdiPro_Globals".wire_ee100f98_d5a2014f := output; // Write output to wire
+END_FUNCTION
+
+FUNCTION "Proc_7_Step" : VOID
+TITLE = "Proc_7 Process Function"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      Input1 : INT;
+      Output1 : INT;
+      Input2 : INT;
+      Input3 : INT;
+   END_VAR
+BEGIN
+    Input1 := "EdiPro_Globals".wire_ee100f98__3603e520; // Read input from wire
+    Input2 := "EdiPro_Globals".wire__137cacce__50f9f614; // Read input from wire
+    "EdiPro_Globals".wire__4ccab641_e22c9865 := Output1; // Write output to wire
+END_FUNCTION
+
+FUNCTION "Client_Step" : VOID
+TITLE = "Client Process Function"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      Input1 : INT;
+      Input2 : INT;
+      Output1 : INT;
+      Output4 : INT;
+   END_VAR
+BEGIN
+    Input1 := "EdiPro_Globals".wire_b1ca9d2d__7a1b975f; // Read input from wire
+    Input2 := "EdiPro_Globals".wire__6849b626_f266f187; // Read input from wire
+    "Proc_6_Step"();
+    "Cos_Step"();
+    "Proc_7_Step"();
+    "EdiPro_Globals".wire_ee100f98_d5a2014f := Output1; // Write output to wire
+    "EdiPro_Globals".wire_e22c9865_eb806d13 := Output4; // Write output to wire
+END_FUNCTION
+
+FUNCTION "blinking_led__copy__Step" : VOID
+TITLE = "blinking_led__copy_ Process Function"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      led : INT;
+   END_VAR
+BEGIN
+    CASE "EdiPro_Globals".blinking_led__copy__current_state OF
+        1: // State: blinking_led__copy__Off
+            led := 0;
+            IF TRUE THEN
+                "EdiPro_Globals".blinking_led__copy__current_state := 2; // -> blinking_led__copy__On
+                "EdiPro_Globals".T := 0;
+            END_IF;
+        2: // State: blinking_led__copy__On
+            led := 1;
+            IF TRUE THEN
+                "EdiPro_Globals".blinking_led__copy__current_state := 1; // -> blinking_led__copy__Off
+                "EdiPro_Globals".T := 0;
+            END_IF;
+    END_CASE;
+    "EdiPro_Globals".T := "EdiPro_Globals".T + 10;
+END_FUNCTION
+
+FUNCTION "Proc_6_Step" : VOID
+TITLE = "Proc_6 Process Function"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_TEMP
+      Input1 : INT;
+      Output1 : INT;
+      Input3 : INT;
+   END_VAR
+BEGIN
+    Input1 := "EdiPro_Globals".wire__17d4b9bd__8a37974a; // Read input from wire
+    "blinking_led__copy__Step"();
+    "EdiPro_Globals".wire__17d4b9bd__8a37974a := Output1; // Write output to wire
+END_FUNCTION
+
+// --- Main Program Sweep (OB1 / Main Block) : System ---
+ORGANIZATION_BLOCK "OB1_System"
+TITLE = "Main System Processing Cycle"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+BEGIN
+        Input2 := "EdiPro_Globals".wire__6849b626_f266f187; // Read input from wire
+        Input3 := "EdiPro_Globals".wire_e21c0fc6_d9de858a; // Read input from wire
+        "Server_Step"();
+        "Client_Step"();
+        "Proc_6_Step"();
+        "EdiPro_Globals".wire_e22c9865_eb806d13 := Output4; // Write output to wire
+END_ORGANIZATION_BLOCK

@@ -7,10 +7,33 @@
     <Process id="fade4f1b-13ef-441d-84c6-d8fde5bc7335" label="Server" x="177" y="139" w="246" h="279">
       <Description>Default description</Description>
       <Action>acció</Action>
-      <State id="04e88399-1178-413b-81e0-3bf3ce25108a" label="State_2" x="264" y="155" w="180" h="100" initial="1" init_action="init_action()">
+      <State id="04e88399-1178-413b-81e0-3bf3ce25108a" label="State_2" x="237" y="150" w="241" h="179" initial="1" init_action="init_action()">
         <Description>Default description</Description>
         <Action/>
         <InitAction>init_action()</InitAction>
+        <State id="77e5d915-0593-47d6-9bdc-40f7433b1b4d" label="State_0" x="226" y="194" w="180" h="100" initial="1" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action/>
+          <InitAction>init_action()</InitAction>
+        </State>
+        <State id="79d4c481-a57f-4ef5-bdad-b405e433cf72" label="State_1" x="558" y="204" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action/>
+          <InitAction>init_action()</InitAction>
+        </State>
+        <State id="3c794810-dfb6-46f4-963f-445c66653161" label="State_2" x="426" y="372" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action/>
+          <InitAction>init_action()</InitAction>
+        </State>
+        <Transition start_id="77e5d915-0593-47d6-9bdc-40f7433b1b4d" end_id="79d4c481-a57f-4ef5-bdad-b405e433cf72" label="transition" x="371" y="123">
+          <Condition>condition</Condition>
+          <Action>action()</Action>
+        </Transition>
+        <Transition start_id="79d4c481-a57f-4ef5-bdad-b405e433cf72" end_id="3c794810-dfb6-46f4-963f-445c66653161" label="transition" x="732" y="426">
+          <Condition>condition</Condition>
+          <Action>action()</Action>
+        </Transition>
       </State>
       <State id="0f42f23e-2a31-4397-ad05-62388e317eef" label="State_3" x="274" y="437" w="180" h="100" initial="0" init_action="init_action()">
         <Description>Default description</Description>
@@ -23,7 +46,7 @@
       <Port id="b1ca9d2d-3cb1-4ee5-bf54-69a791c3546c" label="Output1" x="588" y="173" w="30" h="15" direction="OUT" class="int">
         <Description>Default description</Description>
       </Port>
-      <Transition start_id="04e88399-1178-413b-81e0-3bf3ce25108a" end_id="0f42f23e-2a31-4397-ad05-62388e317eef" label="New transition" x="411" y="318">
+      <Transition start_id="04e88399-1178-413b-81e0-3bf3ce25108a" end_id="0f42f23e-2a31-4397-ad05-62388e317eef" label="New transition" x="539" y="373">
         <Condition>action()
 line()</Condition>
         <Action>action()</Action>
@@ -87,27 +110,10 @@ line()</Condition>
       <Connection start_id="4ccab641-7e4d-4e9e-a69b-98143f4977b5" end_id="e22c9865-ff57-4f48-b0e5-f682bb91bc02"/>
       <Connection start_id="ee100f98-191d-4e46-9f1b-236bcf4f7c0d" end_id="d5a2014f-93db-4219-8932-9aeee84babd6"/>
     </Process>
-    <Process id="b48139bd-32b3-432d-b1a4-a98d574a03a7" label="Proc_6" x="665" y="105" w="176" h="107">
+    <Process id="b48139bd-32b3-432d-b1a4-a98d574a03a7" label="Proc_6" x="610" y="59" w="245" h="150">
       <Description>Default description</Description>
       <Action/>
-      <Port id="17d4b9bd-34a2-423e-971b-db50c7096b90" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
-        <Description>Default description</Description>
-      </Port>
-      <Port id="8a37974a-73c6-4c95-b4d7-fe0541971ff8" label="Output1" x="860" y="177" w="30" h="15" direction="OUT" class="int">
-        <Description>Default description</Description>
-      </Port>
-      <Port id="0aefd906-3984-4f8e-bc36-7767fd3b10c8" label="Input3" x="104" y="181" w="30" h="15" direction="IN" class="int">
-        <Description>Default description</Description>
-      </Port>
-      <SvgNode id="f5b1df52-d64d-47e5-9101-11dff9d42392" label="C:/Users/IDJA01/Dropbox/Jordi/Programacio/EdiPro/svg/AND_ANSI.svg" x="171" y="218" w="343" h="205">
-        <Description>Default description</Description>
-        <SvgData>&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;100&quot; height=&quot;50&quot; &gt;
-  &lt;path fill=&quot;none&quot; stroke=&quot;#000&quot; stroke-width=&quot;2&quot; d=&quot;M70 25h25M31 15H5M32 35H5&quot;/&gt;
-  &lt;path d=&quot;M30 5V45H50.47619c11.267908 0 20-9.000045 20-20s-8.732091-20-20-20H30zm2.857143 2.857143H50.47619c9.760663 0 16.666667 7.639955 16.666667 17.142857 0 9.502902-7.382195 17.142857-17.142857 17.142857H32.857143V7.857143z&quot; /&gt;
-&lt;/svg&gt;
-</SvgData>
-      </SvgNode>
-      <Process id="f5418736-9493-4d60-b37f-8278bcee89a7" label="blinking_led (copy)" x="440" y="387" w="129" h="122">
+      <Process id="f5418736-9493-4d60-b37f-8278bcee89a7" label="blinking_led (copy)" x="597" y="252" w="129" h="122">
         <Description>an led blinking</Description>
         <Action/>
         <State id="0e25bfa7-dc00-4c1a-a519-70cab3aa336e" label="Off" x="233" y="216" w="180" h="100" initial="1" init_action="">
@@ -132,6 +138,23 @@ line()</Condition>
           <Action/>
         </Transition>
       </Process>
+      <Port id="17d4b9bd-34a2-423e-971b-db50c7096b90" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="8a37974a-73c6-4c95-b4d7-fe0541971ff8" label="Output1" x="860" y="177" w="30" h="15" direction="OUT" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="0aefd906-3984-4f8e-bc36-7767fd3b10c8" label="Input3" x="104" y="181" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <SvgNode id="f5b1df52-d64d-47e5-9101-11dff9d42392" label="C:/Users/IDJA01/Dropbox/Jordi/Programacio/EdiPro/svg/AND_ANSI.svg" x="171" y="218" w="343" h="205">
+        <Description>Default description</Description>
+        <SvgData>&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;100&quot; height=&quot;50&quot; &gt;
+  &lt;path fill=&quot;none&quot; stroke=&quot;#000&quot; stroke-width=&quot;2&quot; d=&quot;M70 25h25M31 15H5M32 35H5&quot;/&gt;
+  &lt;path d=&quot;M30 5V45H50.47619c11.267908 0 20-9.000045 20-20s-8.732091-20-20-20H30zm2.857143 2.857143H50.47619c9.760663 0 16.666667 7.639955 16.666667 17.142857 0 9.502902-7.382195 17.142857-17.142857 17.142857H32.857143V7.857143z&quot; /&gt;
+&lt;/svg&gt;
+</SvgData>
+      </SvgNode>
       <Connection start_id="17d4b9bd-34a2-423e-971b-db50c7096b90" end_id="8a37974a-73c6-4c95-b4d7-fe0541971ff8"/>
     </Process>
     <Port id="6849b626-0127-4ed3-bafa-2df1ac3fca4f" label="Input2" x="367" y="576" w="30" h="15" direction="IN" class="int">
@@ -143,7 +166,7 @@ line()</Condition>
     <Port id="eb806d13-317e-4396-af5e-4f9cd369f9a6" label="Output4" x="1038" y="457" w="30" h="15" direction="OUT" class="int">
       <Description>Default description</Description>
     </Port>
-    <Text id="a7832158-d407-4390-9936-80c6b72d4371" label="TextNote_6" x="949" y="188" w="82" h="27">
+    <Text id="a7832158-d407-4390-9936-80c6b72d4371" label="TextNote_6" x="968" y="237" w="82" h="27">
       <Description>Text Note</Description>
     </Text>
     <Connection start_id="b1ca9d2d-3cb1-4ee5-bf54-69a791c3546c" end_id="7a1b975f-6848-46aa-976f-9dd6edafd821"/>
