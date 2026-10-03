@@ -2,7 +2,9 @@
 pause
 path=%path%;C:\Program Files\7-Zip
 
-./clean.bat
+:: REMOVE PREVIOUS BUILD FILES
+del /s /q .\build
+del /s /q .\dist
 
 :: BUILD EXECUTABLE FILE
 pyinstaller.exe -w --noconfirm -i ./varis/Edi.ico ./EdiPro.pyw 

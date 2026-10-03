@@ -3,10 +3,9 @@
 # 2026
 VERSION = 0.8
 
-import sys, os, math, base64, uuid, random, shutil, importlib.util
+import sys, os, math, base64, uuid, random, shutil, importlib.util, datetime
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
-import datetime
 import copy
 import json
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QTableWidget, QTableWidgetItem, QHeaderView,
@@ -344,8 +343,6 @@ class ec:
                 p2 = QPointF(self.rect.x()+round_state/2, self.rect.y()+round_state/2)
                 p3 = QPointF(self.rect.x()-round_state/2, self.rect.y()+round_state/2)
                 p4 = QPointF(self.rect.x()+round_state/2, self.rect.y()-round_state/2)
-                #painter.setPen(QPen(Qt.GlobalColor.blue, 1.5))
-                #painter.setBrush(Qt.GlobalColor.blue)
                 rad=10
                 painter.setPen(theme.get_pen("Transition", False))
                 painter.drawEllipse(int(p1.x()-rad), int(p1.y()-rad), rad, rad)
@@ -761,7 +758,7 @@ class DrawingCanvas(QWidget):
         
     @property
     def active_list(self):
-        return self.current_parent.children if self.current_parent else self.root_nodes
+        return self.current_parent.children if self.current_parent else self.root_container.children
 
     def save_snapshot(self):
         """Captures a deep copy of the entire root container[cite: 152]."""
@@ -1797,6 +1794,7 @@ class DrawingCanvas(QWidget):
             return
         
         new_node = copy.deepcopy(self.clipboard)
+        new_node.parent = self.current_parent
                 
         # 2. Map old IDs to new UUIDs
         id_map = {}
