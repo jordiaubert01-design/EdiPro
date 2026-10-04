@@ -377,6 +377,14 @@ class ec:
             self.condition = condition
             self.action = action
 
+    class Message(Relation):
+        def __init__(self, start_id, end_id, label, parent, condition="condition", action="action()"):
+            super().__init__(start_id, end_id, parent)
+            self.pivot_point = QPointF(100,100)
+            self.label = label
+            self.condition = condition
+            self.action = action
+            
     class Connection(Relation):
         def __init__(self, start_id, end_id, parent):
             super().__init__(start_id, end_id, parent)
