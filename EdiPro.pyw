@@ -23,7 +23,6 @@ import EdiDocGen
 
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bounding box position
-#TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
 #TODO When exporting to HTML, dark modes generate unreadable images
 
 #------ NEW FEATURES
@@ -50,10 +49,12 @@ import EdiDocGen
 #TODO Random crashes when copy/paste or undo/redo, because the copied object is not a deep copy, and when you delete the original, the copied object is also deleted. Solution: use copy.deepcopy() when copying objects
 #TODO Insert SGV picturs instead of hyperlinking them, so the diagram is fully portable with its images
 #TODO Implement Library list, taking all .edi files in lib subfolder, so user can select library on a drop-down list
+#TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
 ZOOM_MIN = 0.25
+MINIATURE_SCALE_FACTOR = 0.95
 
 EXPIRATION_DATE = datetime.date(2026,12,31) # Defines expiration date, to disable Saving after that time
 
@@ -75,7 +76,7 @@ class ec:
             self.rect = rect
             self.label = label
             self.parent = parent
-            self.description = "Default description"
+            self.description = ""
             self.action = ""
             self.children = []
             self.transitions = [] 
@@ -315,7 +316,7 @@ class ec:
         def __init__(self, rect, label, parent, init=False):
             super().__init__(rect, label, parent)
             self.initial = init
-            self.init_action = "init_action()"
+            self.init_action = ""
             self.n_type = "State"
 
         def draw(self, painter, theme, is_selected=False):
@@ -366,7 +367,7 @@ class ec:
         def __init__(self, start_id, end_id, parent):
             self.start_id = start_id
             self.end_id = end_id
-            self.description="Default description"
+            self.description=""
             self.parent = parent
             
     class Transition(Relation):
@@ -625,6 +626,8 @@ class NodePropertiesDialog(QDialog):
             self.init_action = QTextEdit(node.init_action)
             self.init_action.setPlainText(node.init_action) # Preserves \n explicitly
             self.init_action.setFont(QFont("Courier New", 10))
+            self.init_action.setEnabled(node.initial)
+            self.initial_check.toggled.connect(self.init_action.setEnabled)
             gen_layout.addRow("Init Action:", self.init_action)
         elif node.n_type == "Process":
             self.action_edit = QTextEdit()
@@ -1074,7 +1077,7 @@ class DrawingCanvas(QWidget):
             # 3. Calculate scaling factor
             scale_x = inner_rect.width() / children_width
             scale_y = inner_rect.height() / children_height
-            scale = min(scale_x, scale_y) * 0.95
+            scale = min(scale_x, scale_y) * MINIATURE_SCALE_FACTOR
 
             # 4. Center miniature layout
             offset_x = (inner_rect.width() - (children_width * scale)) / 2
@@ -1446,6 +1449,14 @@ class DrawingCanvas(QWidget):
                     else:
                         # Second click: Create the Transition
                         new_tr = ec.Transition(self.first_port_data, node.id, "transition", self.current_parent)
+
+                        # Calculate midpoint between source and target state centers
+                        source_node = id_map.get(self.first_port_data)
+                        if source_node:
+                            p1 = source_node.rect.center()
+                            p2 = node.rect.center()
+                            new_tr.pivot_point = QPointF((p1.x() + p2.x()) / 2.0, (p1.y() + p2.y()) / 2.0)
+                            
                         self.current_parent.transitions.append(new_tr)
                         self.status_callback(f"Transition created: {node.label}")
                             

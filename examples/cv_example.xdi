@@ -6,10 +6,10 @@
     <Attribute name="Author" value="IDJA01"/>
     <Attribute name="import" value="cv2"/>
     <Attribute name="import" value="numpy as np"/>
-    <Process id="67441c92-ce66-49b9-9121-7baa5f20031c" label="ToGray" x="613" y="228" w="120" h="80">
+    <Process id="67441c92-ce66-49b9-9121-7baa5f20031c" label="ToGray" x="553" y="309" w="137" h="103">
       <Description>Default description</Description>
       <Action/>
-      <State id="e85be8b7-ead5-47d8-9571-d7ded0620d83" label="State" x="279" y="211" w="180" h="100" initial="1" init_action="">
+      <State id="e85be8b7-ead5-47d8-9571-d7ded0620d83" label="State" x="226" y="351" w="180" h="100" initial="1" init_action="">
         <Description>Default description</Description>
         <Action>Output = cv2.cvtColor(Input, cv2.COLOR_BGR2GRAY)
 </Action>
@@ -22,7 +22,7 @@
         <Description>Default description</Description>
       </Port>
     </Process>
-    <Process id="c2d138c3-87f0-4a8c-b17b-a023180d938e" label="Capture" x="191" y="167" w="120" h="80">
+    <Process id="c2d138c3-87f0-4a8c-b17b-a023180d938e" label="Capture" x="110" y="231" w="120" h="80">
       <Description>Captures a video frame</Description>
       <Action/>
       <State id="21092791-d566-4d8c-9ebd-92271ca093eb" label="State_1" x="193" y="208" w="180" h="100" initial="1" init_action="cap = cv2.VideoCapture(0)
@@ -36,7 +36,7 @@
         <Description>Default description</Description>
       </Port>
     </Process>
-    <Process id="ca22d897-8287-49a4-831d-0138262bda34" label="ImShow" x="834" y="163" w="120" h="80">
+    <Process id="ca22d897-8287-49a4-831d-0138262bda34" label="ImShow" x="939" y="243" w="120" h="80">
       <Description>Default description</Description>
       <Action/>
       <State id="1c04efed-0464-4572-a9c8-8e6092fabc83" label="State_1" x="274" y="214" w="180" h="100" initial="1" init_action="">
@@ -49,7 +49,7 @@
         <Description>Default description</Description>
       </Port>
     </Process>
-    <Process id="3d38ee74-4d65-4633-9421-95107246b864" label="Scale" x="400" y="228" w="120" h="80">
+    <Process id="3d38ee74-4d65-4633-9421-95107246b864" label="Scale" x="328" y="111" w="120" h="80">
       <Description>Default description</Description>
       <Action/>
       <State id="f3078f32-b6f8-4a3a-902c-6a2f21d6bf5b" label="State" x="287" y="246" w="180" h="100" initial="1" init_action="">
@@ -68,9 +68,14 @@
         <Description>Factor to be applied to the output image</Description>
       </Register>
     </Process>
-    <Process id="42d240b3-0029-4130-b89b-69778440e99e" label="Blur" x="613" y="393" w="157" h="122">
+    <Process id="42d240b3-0029-4130-b89b-69778440e99e" label="Blur" x="675" y="109" w="157" h="122">
       <Description>Default description</Description>
-      <Action>Output = cv2.blur(Input,(5,5))</Action>
+      <Action/>
+      <State id="bdd6e4cc-0ea0-4b8d-9c96-867277ca4ee2" label="State_2" x="228" y="157" w="180" h="100" initial="1" init_action="">
+        <Description>Default description</Description>
+        <Action>Output = cv2.blur(Input,(5,5))</Action>
+        <InitAction/>
+      </State>
       <Port id="cf518b86-6119-4e12-8320-fbd93ede0878" label="Input" x="100" y="100" w="30" h="15" direction="IN" class="">
         <Description>Default description</Description>
       </Port>
@@ -78,23 +83,52 @@
         <Description>Default description</Description>
       </Port>
     </Process>
-    <Process id="9de189c4-0a60-483f-9735-9222a6d1a870" label="ImShow" x="858" y="425" w="120" h="80">
+    <Process id="9de189c4-0a60-483f-9735-9222a6d1a870" label="ImShow" x="784" y="481" w="153" h="128">
       <Description>Default description</Description>
       <Action/>
-      <State id="105734f8-737c-4e05-a94d-cd3498eb0220" label="State_1" x="274" y="214" w="180" h="100" initial="1" init_action="">
+      <State id="105734f8-737c-4e05-a94d-cd3498eb0220" label="Show" x="274" y="214" w="479" h="192" initial="1" init_action="font = cv2.FONT_HERSHEY_SIMPLEX
+">
         <Description>Default description</Description>
-        <Action>cv2.imshow('Output2', Image)
+        <Action>cv2.putText(Image, Text ,(20,20), font, 1,(230,20,20),2,cv2.LINE_AA)
+cv2.imshow('Output2', Image)
 </Action>
-        <InitAction/>
+        <InitAction>font = cv2.FONT_HERSHEY_SIMPLEX
+</InitAction>
       </State>
       <Port id="10459ada-e08b-4b7f-b28e-6f6b248ba480" label="Image" x="100" y="100" w="30" h="15" direction="IN" class="">
         <Description>Default description</Description>
       </Port>
+      <Port id="d31ee3ba-3452-4277-828d-dcfed2aa25b3" label="Text" x="107" y="411" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
     </Process>
-    <Connection start_id="732a5a65-355e-4ad2-944e-98d620029af9" end_id="7f021fbc-81a3-48ae-a05c-cf8e873e5372"/>
+    <Process id="bdd0ea0d-a784-4459-a2f9-5eb94f99b65c" label="QR" x="366" y="506" w="137" h="96">
+      <Description>Default description</Description>
+      <Action/>
+      <State id="d15fd3d7-273d-40e9-947c-7117ce6e2b5f" label="State_2" x="288" y="229" w="557" h="183" initial="1" init_action="detector = cv2.QRCodeDetector()
+">
+        <Description>Default description</Description>
+        <Action>Text, points, RectifiedImage = detector.detectAndDecode(Image)
+</Action>
+        <InitAction>detector = cv2.QRCodeDetector()
+</InitAction>
+      </State>
+      <Port id="c713c8f6-d1a5-4fce-8228-9b183e67ca44" label="Image" x="100" y="100" w="30" h="15" direction="IN" class="int">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="1296304f-5ed2-41c3-9e1f-363e070d3ab4" label="RectifiedImage" x="966" y="516" w="30" h="15" direction="OUT" class="">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="1401b1fc-2825-45b4-8e67-e7902bab5795" label="Text" x="1042" y="120" w="30" h="15" direction="OUT" class="int">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
     <Connection start_id="be5e3e07-b741-44f0-8df9-101f47e24b95" end_id="5c2bd8f1-8ef1-4c55-b71a-189f271a1b88"/>
     <Connection start_id="fec82ab9-537f-451e-8210-478efd7964ad" end_id="d583e2f6-922b-42bb-a624-326868be673f"/>
     <Connection start_id="fec82ab9-537f-451e-8210-478efd7964ad" end_id="cf518b86-6119-4e12-8320-fbd93ede0878"/>
-    <Connection start_id="6d6e8822-e671-4d14-9430-272f4f8f5577" end_id="10459ada-e08b-4b7f-b28e-6f6b248ba480"/>
+    <Connection start_id="be5e3e07-b741-44f0-8df9-101f47e24b95" end_id="c713c8f6-d1a5-4fce-8228-9b183e67ca44"/>
+    <Connection start_id="1401b1fc-2825-45b4-8e67-e7902bab5795" end_id="d31ee3ba-3452-4277-828d-dcfed2aa25b3"/>
+    <Connection start_id="6d6e8822-e671-4d14-9430-272f4f8f5577" end_id="7f021fbc-81a3-48ae-a05c-cf8e873e5372"/>
+    <Connection start_id="732a5a65-355e-4ad2-944e-98d620029af9" end_id="10459ada-e08b-4b7f-b28e-6f6b248ba480"/>
   </Node>
 </EdiDiagram>
