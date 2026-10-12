@@ -460,7 +460,7 @@ class Style:
         width = 1.5
         if is_selected:
             #color = self.get_color("Global", "selection_color")
-            width = 3.0
+            width = 5.0
         return QPen(color, width)
 
     def get_brush(self, category):
@@ -748,9 +748,15 @@ class DrawingCanvas(QWidget):
         
         self.modified = False
         
-        self.selected_node_index = None  #TODO Remove this one when multiple selection is working
-        self.selected_indices = []       #TODO Use this one for multiple selection
-        
+        #self.selected_node_index = None  #TODO Remove this one when multiple selection is working
+        self.selected_indices = []       # List of selected node indices
+        self.selected_transitions = []   # List of selected Transition objects 
+        self.selected_connections = []   # List of selected Connection objects        
+        self.selected_node_index = None
+        self.selected_transition = None
+        self.selected_connection = None
+        self.last_drag_pos = QPointF(0.0, 0.0)
+
         self.is_dragging = False
         self.is_resizing = False
         self.active_handle = None
@@ -770,6 +776,21 @@ class DrawingCanvas(QWidget):
     @property
     def active_list(self):
         return self.current_parent.children if self.current_parent else self.root_container.children
+
+    def clear_selections(self):
+        """Clears all selection state across nodes, transitions, and connections."""
+        self.selected_indices.clear()
+        self.selected_transitions.clear()
+        self.selected_connections.clear()
+        self.selected_node_index = None
+        self.selected_transition = None
+        self.selected_connection = None
+
+    def sync_primary_selections(self):
+        """Syncs legacy single-item references to the last clicked element in multi-selection lists."""
+        self.selected_node_index = self.selected_indices[-1] if self.selected_indices else None
+        self.selected_transition = self.selected_transitions[-1] if self.selected_transitions else None
+        self.selected_connection = self.selected_connections[-1] if self.selected_connections else None
 
     def save_snapshot(self):
         """Captures a deep copy of the entire root container[cite: 152]."""
@@ -1032,7 +1053,8 @@ class DrawingCanvas(QWidget):
     def draw_diagram(self, painter, parent, is_mini):
 
         for i, node in enumerate(self.active_list):
-            is_selected = (i == self.selected_node_index)
+            #is_selected = (i == self.selected_node_index)
+            is_selected = (i in self.selected_indices or i == self.selected_node_index)
             
             node.draw(painter, self.theme, is_selected)
             
@@ -1321,9 +1343,10 @@ class DrawingCanvas(QWidget):
                 continue
             else:
                 # 4. Draw the Bezier Curve to the EDGE, not the center
-                is_sel = (tr == getattr(self, 'selected_transition', None))
+                #is_sel = (tr == getattr(self, 'selected_transition', None))
+                is_sel = (tr in getattr(self, 'selected_transitions', []) or tr == getattr(self, 'selected_transition', None))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setPen(QPen(color, 4.0 if is_sel else 1.5))
+                painter.setPen(QPen(color, 5.0 if is_sel else 1.5))
                 painter.drawPath(path)
                 
                 # 5. Draw Arrowhead at the EDGE
@@ -1353,7 +1376,8 @@ class DrawingCanvas(QWidget):
         for conn in connections:
             path = self.connection_path(id_map, conn)
             if path is not None:
-                is_sel = (conn == getattr(self, 'selected_connection', None))
+                #is_sel = (conn == getattr(self, 'selected_connection', None))
+                is_sel = (conn in getattr(self, 'selected_connections', []) or conn == getattr(self, 'selected_connection', None))
                 painter.setPen(self.theme.get_pen("Connection", is_sel))
                 painter.drawPath(path)
             else:
@@ -1428,135 +1452,103 @@ class DrawingCanvas(QWidget):
         painter.drawText(15, 25, f">> {path}")
 
     def mousePressEvent(self, event):
-        # get absolute and relative (transformed) position for node/pivot interactions
         current_raw_pos = event.position()
         pos = current_raw_pos / self.zoom - self.pan
-        
-        # Detect if a selection modifier is held (using Shift as the professional standard)
-        multi_select = event.modifiers() & Qt.KeyboardModifier.ShiftModifier
-        pan_Select = event.modifiers() & Qt.KeyboardModifier.ControlModifier
-        
+        self.last_drag_pos = pos
+
+        # Detect selection modifier (Shift or Ctrl)
+        multi_select = bool(event.modifiers() & (Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier))
         id_map = {node.id: node for node in self.active_list}
-        
-        # 1. --- Transition Mode Logic ---
-        if self.transition_mode: # Using your existing flag for simplicity
-            for node in self.active_list:
-                if node.n_type == "State" and node.rect.contains(pos):
-                    if not self.first_port_data:
-                        # First click: Store the start state ID
-                        self.first_port_data = node.id
-                        self.status_callback(f"Source: {node.label}. Click the target state.")
-                    else:
-                        # Second click: Create the Transition
-                        new_tr = ec.Transition(self.first_port_data, node.id, "transition", self.current_parent)
 
-                        # Calculate midpoint between source and target state centers
-                        source_node = id_map.get(self.first_port_data)
-                        if source_node:
-                            p1 = source_node.rect.center()
-                            p2 = node.rect.center()
-                            new_tr.pivot_point = QPointF((p1.x() + p2.x()) / 2.0, (p1.y() + p2.y()) / 2.0)
-                            
-                        self.current_parent.transitions.append(new_tr)
-                        self.status_callback(f"Transition created: {node.label}")
-                            
-                        # Reset mode
-                        self.transition_mode = False
-                        self.first_port_data = None
-                    self.update()
-                    self.structure_changed.emit()
-                    return
-        
-        # 2. --- Connection Mode Logic ---
-        if self.connection_mode:
-            port = self.get_port_at_pos(pos) 
-            if port:
-                if not self.first_port:
-                    # First click: Store the start node ID and the specific port index
-                    self.first_port = port.id
-                    self.status_callback(f"Source: {port.parent.label} : {port.label}. Click target port.")
-                else:
-                    # Second click: Complete the connection
-                    # Prevent connecting a port to itself
-                    if self.first_port == port.id:
-                        self.status_callback("Cannot connect a port to itself.")
-                    else:
-                        # Create the connection object
-                        new_conn = ec.Connection(self.first_port, port.id, self.current_parent)
-                                                    
-                        self.current_parent.connections.append(new_conn)
-                        self.status_callback(f"Connected to {port.parent.label} Port {port.label}")
-                        
-                        # Reset mode
-                        self.connection_mode = False
-                        self.first_port = None
-                
-                self.update()
-                self.structure_changed.emit()
-                return # Important: exit so we don't trigger node selection logic
-
-        # 3. --- Handle Resizing (Check handles of the currently selected state/node) ---
-        if self.selected_node_index is not None:
-            node = self.active_list[self.selected_node_index]
-            for name, handle_rect in node.get_handles(HANDLE_SIZE).items():
-                if handle_rect.contains(pos):
-                    self.is_resizing = True
-                    self.active_handle = name
-                    return
-
-        # 7. If none of the above, then user is clicking on white canvas, and start panning
-        if pan_Select:
-            self.is_panning = True
-            self.selected_node_index = None
-            self.last_mouse_pos = current_raw_pos
-            self.update()
-            return
-
-        # 4. --- Check for Nodes Selection ---
+        # --- 1. Nodes Selection Hit ---
         for i in reversed(range(len(self.active_list))):
             if self.active_list[i].rect.contains(pos):
-                self.selected_node_index = i
-                self.selected_connection = None
-                self.selected_transition = None
-                self.status_callback(f"selected item {self.active_list[i].label}")
-                if event.button() == Qt.MouseButton.RightButton:
-                    self.open_properties_dialog(self.active_list[i])
-                elif event.button() == Qt.MouseButton.LeftButton:
+                if multi_select:
+                    if i in self.selected_indices:
+                        self.selected_indices.remove(i)
+                    else:
+                        self.selected_indices.append(i)
+                else:
+                    if i not in self.selected_indices:
+                        self.selected_indices = [i]
+                        self.selected_transitions.clear()
+                        self.selected_connections.clear()
+
+                self.sync_primary_selections()
+                if event.button() == Qt.MouseButton.LeftButton:
                     self.is_dragging = True
-                    self.drag_offset = pos - self.active_list[i].rect.topLeft()
                 self.update()
                 self.structure_changed.emit()
                 return
 
-        # 5. Check for Transition Selection
-        self.selected_transition = self.get_transition_at_pos(pos, id_map)
-        if self.selected_transition:
-            self.selected_node_index = None # Deselect nodes
-            self.status_callback(f"Selected Transition: {self.selected_transition.label}")
-            if event.button() == Qt.MouseButton.RightButton:
-                self.open_transition_dialog(self.selected_transition)
-            elif event.button() == Qt.MouseButton.LeftButton:
-                self.is_moving_pivot = True
-            return
+        # --- 2. Transition Selection Hit ---
+        tr = self.get_transition_at_pos(pos, id_map)
+        if tr:
+            if multi_select:
+                if tr in self.selected_transitions:
+                    self.selected_transitions.remove(tr)
+                else:
+                    self.selected_transitions.append(tr)
+            else:
+                if tr not in self.selected_transitions:
+                    self.selected_transitions = [tr]
+                    self.selected_indices.clear()
+                    self.selected_connections.clear()
 
-        # 6. Check for Connection Selection
-        self.selected_connection = self.get_connection_at_pos(pos, id_map)
-        if self.selected_connection:
-            self.selected_node_index = None # Deselect nodes
+            self.sync_primary_selections()
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.is_dragging = True
             self.update()
             return
 
-        self.selected_node_index = None
-            
+        # --- 3. Connection Selection Hit ---
+        conn = self.get_connection_at_pos(pos, id_map)
+        if conn:
+            if multi_select:
+                if conn in self.selected_connections:
+                    self.selected_connections.remove(conn)
+                else:
+                    self.selected_connections.append(conn)
+            else:
+                if conn not in self.selected_connections:
+                    self.selected_connections = [conn]
+                    self.selected_indices.clear()
+                    self.selected_transitions.clear()
+
+            self.sync_primary_selections()
+            self.update()
+            return
+
+        # --- 4. Background Click (Deselect if not holding modifier) ---
+        if not multi_select:
+            self.clear_selections()
+
         self.update()
-        
+
     def mouseReleaseEvent(self, event):
         self.is_dragging = self.is_resizing = self.is_panning = self.is_moving_pivot = False
 
     def mouseMoveEvent(self, event):
         current_raw_pos = event.position()
         pos = current_raw_pos / self.zoom - self.pan
+        delta = pos - self.last_drag_pos
 
+        # Group Dragging logic
+        if self.is_dragging:
+            # 1. Translate all selected nodes
+            for idx in self.selected_indices:
+                if idx < len(self.active_list):
+                    self.active_list[idx].rect.translate(delta.x(), delta.y())
+
+            # 2. Translate all selected transition pivot control points
+            for tr in self.selected_transitions:
+                tr.pivot_point += delta
+
+            self.last_drag_pos = pos
+            self.update()
+            self.modified = True
+            return
+        
         # Handle Transition Pivot Panning
         if self.is_moving_pivot and self.selected_transition:
             #self.save_snapshot() # Capture state for Undo
@@ -1764,12 +1756,6 @@ class DrawingCanvas(QWidget):
         self.canvas.first_port_data = None # This will now store (node_id, port_idx)
         self.status_bar.showMessage("Connection Mode: Click the start port.")
     
-    def copy(self):
-        if self.selected_node_index is not None:
-            self.clipboard = copy.deepcopy(self.active_list[self.selected_node_index])
-            self.status_callback(f"copied: {self.active_list[self.selected_node_index].label}")
-            self.update()
-
     def copy_img(self):
         """Renders the current canvas view to a pixmap and copies it to the clipboard."""
         bbox = self.current_parent.get_children_bounding_box()
@@ -1805,52 +1791,74 @@ class DrawingCanvas(QWidget):
         
         self.status_callback("Canvas copied to clipboard as image.")
         
-    def paste(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
-        # 1. Create a deep copy of the clipboard item
-        if not hasattr(self, 'clipboard') or self.clipboard is None:
-            self.status_callback("Clipboard is empty. Copy a node first.")
+    def copy(self):
+        nodes_to_copy = [copy.deepcopy(self.active_list[i]) for i in self.selected_indices if i < len(self.active_list)]
+        trans_to_copy = [copy.deepcopy(tr) for tr in self.selected_transitions]
+        conns_to_copy = [copy.deepcopy(conn) for conn in self.selected_connections]
+
+        if not nodes_to_copy and not trans_to_copy and not conns_to_copy:
+            self.status_callback("Nothing selected to copy.")
             return
-        
-        new_node = copy.deepcopy(self.clipboard)
-        new_node.parent = self.current_parent
-                
-        # 2. Map old IDs to new UUIDs
+
+        self.clipboard = {
+            "nodes": nodes_to_copy,
+            "transitions": trans_to_copy,
+            "connections": conns_to_copy
+        }
+        self.status_callback(f"Copied selection.")
+
+    def paste(self):
+        if not hasattr(self, 'clipboard') or not self.clipboard:
+            return
+
+        self.save_snapshot()
+        clip = copy.deepcopy(self.clipboard)
         id_map = {}
 
+        # 1. Regenerate UUIDs for all nodes and child ports/states
         def regenerate_ids(node):
             old_id = node.id
             new_id = str(uuid.uuid4())
             id_map[old_id] = new_id
             node.id = new_id
-            # Recurse through children (Ports, States, etc.)
+            node.parent = self.current_parent
             for child in node.children:
                 regenerate_ids(child)
 
-        regenerate_ids(new_node)
+        for node in clip.get("nodes", []):
+            regenerate_ids(node)
 
-        # 3. Update internal Transitions and Connections to use the new IDs
-        def repair_links(node):
-            # Update Transitions (for State Machines)
-            for tr in node.transitions:
-                tr.start_id = id_map.get(tr.start_id, tr.start_id)
-                tr.end_id = id_map.get(tr.end_id, tr.end_id)
-            
-            # Update Connections (for Processes/Wiring)
-            for conn in node.connections:
-                conn.start_id = id_map.get(conn.start_id, conn.start_id)
-                conn.end_id = id_map.get(conn.end_id, conn.end_id)
-                
-            for child in node.children:
-                repair_links(child)
+        # 2. Repair internal links and paste items
+        pasted_node_indices = []
+        for node in clip.get("nodes", []):
+            node.rect.translate(25, 25)
+            node.label += " (copy)"
+            self.active_list.append(node)
+            pasted_node_indices.append(len(self.active_list) - 1)
 
-        repair_links(new_node)
-        
-        #paste to a different location
-        new_node.rect.translate(25,25)
-        new_node.label = new_node.label + " (copy)"
-        self.active_list.append(new_node)
-        #self.selected_node_index = ???
+        pasted_transitions = []
+        for tr in clip.get("transitions", []):
+            tr.start_id = id_map.get(tr.start_id, tr.start_id)
+            tr.end_id = id_map.get(tr.end_id, tr.end_id)
+            tr.parent = self.current_parent
+            tr.pivot_point += QPointF(25, 25)
+            self.current_parent.transitions.append(tr)
+            pasted_transitions.append(tr)
+
+        pasted_connections = []
+        for conn in clip.get("connections", []):
+            conn.start_id = id_map.get(conn.start_id, conn.start_id)
+            conn.end_id = id_map.get(conn.end_id, conn.end_id)
+            conn.parent = self.current_parent
+            self.current_parent.connections.append(conn)
+            pasted_connections.append(conn)
+
+        # 3. Select the newly pasted group
+        self.selected_indices = pasted_node_indices
+        self.selected_transitions = pasted_transitions
+        self.selected_connections = pasted_connections
+        self.sync_primary_selections()
+
         self.update()
         self.structure_changed.emit()
 
@@ -1870,64 +1878,52 @@ class DrawingCanvas(QWidget):
             self.delete_connection_recursively(n, id)
 
     def delete(self):
-        # 1. Handle Node Deletion (Processes, States, etc.)
-        if self.selected_node_index is not None:
-            self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
-            removed = self.active_list.pop(self.selected_node_index)
-            #1. Delete Transitions in current level
-            for i, tr in enumerate(removed.parent.transitions):
-                if tr.start_id==removed.id or tr.end_id==removed.id:
-                    removed.parent.transitions.pop(i)
+        has_changes = False
 
-            #2.1. Delete Connections in parent level
-            # list all port id's in deleted node
-            ids_ports_to_delete = []
-            for c in removed.children:
-                if c.n_type=="Port":
-                    ids_ports_to_delete.append(c.id)
+        # 1. Delete selected nodes (iterating in reverse so indices stay valid)
+        if self.selected_indices:
+            self.save_snapshot()
+            has_changes = True
+            for i in sorted(set(self.selected_indices), reverse=True):
+                if i < len(self.active_list):
+                    removed = self.active_list.pop(i)
+                    # Clean up orphaned transitions and connections referencing removed node
+                    if self.current_parent:
+                        self.current_parent.transitions = [
+                            t for t in self.current_parent.transitions 
+                            if t.start_id != removed.id and t.end_id != removed.id
+                        ]
+                        ids_to_delete = [removed.id] + [c.id for c in removed.children]
+                        self.current_parent.connections = [
+                            c for c in self.current_parent.connections 
+                            if c.start_id not in ids_to_delete and c.end_id not in ids_to_delete
+                        ]
+            self.selected_indices.clear()
 
-            #2.3. Delete Ports and Registers including connections in current level and parent level
-            if removed.n_type in {"Port", "Register"}:
-                ids_ports_to_delete.append(removed.id)
+        # 2. Delete selected transitions
+        if self.selected_transitions:
+            if not has_changes:
+                self.save_snapshot()
+                has_changes = True
+            for tr in list(self.selected_transitions):
+                if self.current_parent and tr in self.current_parent.transitions:
+                    self.current_parent.transitions.remove(tr)
+            self.selected_transitions.clear()
 
-            #2.4 for all connections nodes, check macthes with 'ids_ports_to_delete'
-            connections_to_delete = []
-            for i, c in enumerate(reversed(removed.parent.connections)):
-                if c.start_id in ids_ports_to_delete or c.end_id in ids_ports_to_delete:
-                    removed.parent.connections.remove(c)
-                    
-            #2.5 for all connections nodes in previous level, check macthes with 'ids_ports_to_delete'
-            connections_to_delete = []
-            if (removed.parent.parent):
-                for i, c in enumerate(reversed(removed.parent.parent.connections)):
-                    if c.start_id in ids_ports_to_delete or c.end_id in ids_ports_to_delete:
-                        removed.parent.parent.connections.remove(c)
-                    
-            self.status_callback(f"Deleted {removed.label} Node")
-            self.selected_node_index = None
-            
-        # 2. Handle Connection Deletion
-        elif getattr(self, 'selected_connection', None) is not None:
-            self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
-            conn_to_remove = self.selected_connection
-            if self.current_parent and conn_to_remove in self.current_parent.connections:
-                self.current_parent.connections.remove(conn_to_remove)
-                self.status_callback("Deleted Connection")
-            
-            self.selected_connection = None # Clear selection after deletion
+        # 3. Delete selected connections
+        if self.selected_connections:
+            if not has_changes:
+                self.save_snapshot()
+                has_changes = True
+            for conn in list(self.selected_connections):
+                if self.current_parent and conn in self.current_parent.connections:
+                    self.current_parent.connections.remove(conn)
+            self.selected_connections.clear()
 
-        # 3. Handle Transition Deletion
-        elif getattr(self, 'selected_transition', None) is not None:
-            self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
-            trans_to_remove = self.selected_transition
-            if self.current_parent and trans_to_remove in self.current_parent.transitions:
-                self.current_parent.transitions.remove(trans_to_remove)
-                self.status_callback("Deleted Transition")
-            
-            self.selected_transition = None
-
-        self.update()
-        self.structure_changed.emit()
+        if has_changes:
+            self.clear_selections()
+            self.update()
+            self.structure_changed.emit()
 
     def connection_node(self):
         if self.selected_node_index is not None:
