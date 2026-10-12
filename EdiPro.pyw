@@ -26,7 +26,6 @@ import EdiDocGen
 #TODO When exporting to HTML, dark modes generate unreadable images
 
 #------ NEW FEATURES
-#TODO Multiple selection
 #TODO Change color and thickness of any block/connection/etc.
 #TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
 
@@ -50,6 +49,7 @@ import EdiDocGen
 #TODO Insert SGV picturs instead of hyperlinking them, so the diagram is fully portable with its images
 #TODO Implement Library list, taking all .edi files in lib subfolder, so user can select library on a drop-down list
 #TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
+#TODO Multiple selection
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
@@ -457,10 +457,10 @@ class Style:
     def get_pen(self, category, is_selected=False):
         theme_data = self.themes[self.active_theme][category]
         color = self.get_color(category, "pen_color")
-        width = 1.5
         if is_selected:
-            #color = self.get_color("Global", "selection_color")
-            width = 5.0
+            width = 4.0
+        else:
+            width = 1.5
         return QPen(color, width)
 
     def get_brush(self, category):
@@ -756,6 +756,13 @@ class DrawingCanvas(QWidget):
         self.selected_transition = None
         self.selected_connection = None
         self.last_drag_pos = QPointF(0.0, 0.0)
+
+        self.is_selecting_box = False
+        self.selection_rect_start = QPointF(0, 0)
+        self.selection_rect_current = QPointF(0, 0)
+        self.initial_box_indices = []
+        self.initial_box_transitions = []
+        self.initial_box_connections = []
 
         self.is_dragging = False
         self.is_resizing = False
@@ -1439,9 +1446,7 @@ class DrawingCanvas(QWidget):
             self.draw_transitions(painter, id_map, self.current_parent.transitions)
             self.draw_connections(painter, id_map, self.current_parent.connections)
         self.draw_diagram(painter, self.current_parent, False)
-        
-        painter.restore()
-        
+
         # Path/Breadcrumb helper
         curr = self.current_parent
         path=""
@@ -1450,6 +1455,23 @@ class DrawingCanvas(QWidget):
             curr = curr.parent
         painter.setPen(self.theme.get_color("Global","path_color"))
         painter.drawText(15, 25, f">> {path}")
+
+        # --- DRAW RUBBER-BAND SELECTION RECTANGLE ---
+        if self.is_selecting_box:
+            select_rect = QRectF(self.selection_rect_start, self.selection_rect_current).normalized()
+            painter.save()
+            
+            # Soft blue fill and border
+            fill_color = QColor(59, 130, 246, 40)   # Translucent soft blue
+            border_color = QColor(37, 99, 235, 200) # Soft blue outline
+            
+            painter.setBrush(QBrush(fill_color))
+            painter.setPen(QPen(border_color, 1.0, Qt.PenStyle.DashLine))
+            painter.drawRect(select_rect)
+            
+            painter.restore()
+
+        painter.restore() # Restores zoom/pan state
 
     def mousePressEvent(self, event):
         current_raw_pos = event.position()
@@ -1460,48 +1482,133 @@ class DrawingCanvas(QWidget):
         multi_select = bool(event.modifiers() & (Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier))
         id_map = {node.id: node for node in self.active_list}
 
-        # --- 1. Nodes Selection Hit ---
-        for i in reversed(range(len(self.active_list))):
-            if self.active_list[i].rect.contains(pos):
-                if multi_select:
-                    if i in self.selected_indices:
-                        self.selected_indices.remove(i)
-                    else:
-                        self.selected_indices.append(i)
-                else:
-                    if i not in self.selected_indices:
-                        self.selected_indices = [i]
-                        self.selected_transitions.clear()
-                        self.selected_connections.clear()
+        # --- 1. RESIZE HANDLES CHECK (Must run FIRST before node body check) ---
+        if self.selected_node_index is not None and self.selected_node_index < len(self.active_list):
+            node = self.active_list[self.selected_node_index]
+            if getattr(node, 'n_type', '') != "Port":
+                for name, handle_rect in node.get_handles(HANDLE_SIZE).items():
+                    if handle_rect.contains(pos):
+                        self.is_resizing = True
+                        self.active_handle = name
+                        return
 
-                self.sync_primary_selections()
-                if event.button() == Qt.MouseButton.LeftButton:
-                    self.is_dragging = True
+        # --- 2. Transition Creation Mode ---
+        if self.transition_mode:
+            for node in self.active_list:
+                if node.n_type == "State" and node.rect.contains(pos):
+                    if not self.first_port_data:
+                        self.first_port_data = node.id
+                        self.status_callback(f"Source: {node.label}. Click the target state.")
+                    else:
+                        new_tr = ec.Transition(self.first_port_data, node.id, "transition", self.current_parent)
+                        source_node = id_map.get(self.first_port_data)
+                        if source_node:
+                            p1 = source_node.rect.center()
+                            p2 = node.rect.center()
+                            new_tr.pivot_point = QPointF((p1.x() + p2.x()) / 2.0, (p1.y() + p2.y()) / 2.0)
+                            
+                        self.current_parent.transitions.append(new_tr)
+                        self.status_callback(f"Transition created: {node.label}")
+                        self.transition_mode = False
+                        self.first_port_data = None
+                    self.update()
+                    self.structure_changed.emit()
+                    return
+
+        # --- 3. Connection Creation Mode ---
+        if self.connection_mode:
+            port = self.get_port_at_pos(pos) 
+            if port:
+                if not self.first_port:
+                    self.first_port = port.id
+                    self.status_callback(f"Source: {port.parent.label} : {port.label}. Click target port.")
+                else:
+                    if self.first_port == port.id:
+                        self.status_callback("Cannot connect a port to itself.")
+                    else:
+                        new_conn = ec.Connection(self.first_port, port.id, self.current_parent)
+                        self.current_parent.connections.append(new_conn)
+                        self.status_callback(f"Connected to {port.parent.label} Port {port.label}")
+                        self.connection_mode = False
+                        self.first_port = None
                 self.update()
                 self.structure_changed.emit()
                 return
 
-        # --- 2. Transition Selection Hit ---
+        # --- 4. Canvas Panning (Ctrl + Right Click) ---
+        if event.button() == Qt.MouseButton.RightButton and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            self.is_panning = True
+            self.last_mouse_pos = current_raw_pos
+            return
+
+        # --- 5. NODE SELECTION & PROPERTIES (Left & Right Click) ---
+        for i in reversed(range(len(self.active_list))):
+            if self.active_list[i].rect.contains(pos):
+                target_node = self.active_list[i]
+
+                # Right Click -> Select and Open Properties Dialog
+                if event.button() == Qt.MouseButton.RightButton:
+                    if i not in self.selected_indices:
+                        self.selected_indices = [i]
+                        self.selected_transitions.clear()
+                        self.selected_connections.clear()
+                    self.sync_primary_selections()
+                    self.open_properties_dialog(target_node)
+                    self.update()
+                    return
+
+                # Left Click -> Multi / Single Select & Drag
+                elif event.button() == Qt.MouseButton.LeftButton:
+                    if multi_select:
+                        if i in self.selected_indices:
+                            self.selected_indices.remove(i)
+                        else:
+                            self.selected_indices.append(i)
+                    else:
+                        if i not in self.selected_indices:
+                            self.selected_indices = [i]
+                            self.selected_transitions.clear()
+                            self.selected_connections.clear()
+
+                    self.sync_primary_selections()
+                    self.is_dragging = True
+                    self.update()
+                    self.structure_changed.emit()
+                    return
+
+        # --- 6. TRANSITION SELECTION & PROPERTIES ---
         tr = self.get_transition_at_pos(pos, id_map)
         if tr:
-            if multi_select:
-                if tr in self.selected_transitions:
-                    self.selected_transitions.remove(tr)
-                else:
-                    self.selected_transitions.append(tr)
-            else:
+            if event.button() == Qt.MouseButton.RightButton:
                 if tr not in self.selected_transitions:
                     self.selected_transitions = [tr]
                     self.selected_indices.clear()
                     self.selected_connections.clear()
+                self.sync_primary_selections()
+                self.open_transition_dialog(tr)
+                self.update()
+                return
+            elif event.button() == Qt.MouseButton.LeftButton:
+                if multi_select:
+                    if tr in self.selected_transitions:
+                        self.selected_transitions.remove(tr)
+                    else:
+                        self.selected_transitions.append(tr)
+                else:
+                    if tr not in self.selected_transitions:
+                        self.selected_transitions = [tr]
+                        self.selected_indices.clear()
+                        self.selected_connections.clear()
 
-            self.sync_primary_selections()
-            if event.button() == Qt.MouseButton.LeftButton:
-                self.is_dragging = True
-            self.update()
-            return
+                self.sync_primary_selections()
+                if len(self.selected_transitions) == 1 and not self.selected_indices:
+                    self.is_moving_pivot = True
+                else:
+                    self.is_dragging = True
+                self.update()
+                return
 
-        # --- 3. Connection Selection Hit ---
+        # --- 7. CONNECTION SELECTION ---
         conn = self.get_connection_at_pos(pos, id_map)
         if conn:
             if multi_select:
@@ -1519,72 +1626,52 @@ class DrawingCanvas(QWidget):
             self.update()
             return
 
-        # --- 4. Background Click (Deselect if not holding modifier) ---
+        # --- 8. BACKGROUND CLICK / START RUBBER-BAND SELECTION ---
         if not multi_select:
             self.clear_selections()
+
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.is_selecting_box = True
+            self.selection_rect_start = pos
+            self.selection_rect_current = pos
+            if multi_select:
+                self.initial_box_indices = list(self.selected_indices)
+                self.initial_box_transitions = list(self.selected_transitions)
+                self.initial_box_connections = list(self.selected_connections)
+            else:
+                self.initial_box_indices = []
+                self.initial_box_transitions = []
+                self.initial_box_connections = []
 
         self.update()
 
     def mouseReleaseEvent(self, event):
-        self.is_dragging = self.is_resizing = self.is_panning = self.is_moving_pivot = False
+        self.is_dragging = self.is_resizing = self.is_panning = self.is_moving_pivot = self.is_selecting_box = False
+        self.update()
 
     def mouseMoveEvent(self, event):
         current_raw_pos = event.position()
         pos = current_raw_pos / self.zoom - self.pan
         delta = pos - self.last_drag_pos
 
-        # Group Dragging logic
-        if self.is_dragging:
-            # 1. Translate all selected nodes
-            for idx in self.selected_indices:
-                if idx < len(self.active_list):
-                    self.active_list[idx].rect.translate(delta.x(), delta.y())
-
-            # 2. Translate all selected transition pivot control points
-            for tr in self.selected_transitions:
-                tr.pivot_point += delta
-
-            self.last_drag_pos = pos
-            self.update()
-            self.modified = True
-            return
-        
-        # Handle Transition Pivot Panning
-        if self.is_moving_pivot and self.selected_transition:
-            #self.save_snapshot() # Capture state for Undo
-            self.selected_transition.pivot_point = pos
-            self.update()
-            return
-        
-        # Determine target rectangle
-        target_rect = None
-        if self.selected_node_index is not None:
-            target_rect = self.active_list[self.selected_node_index].rect
-
-        # Handle Resizing
-        if self.is_resizing:
+        # 1. Resizing (Priority over dragging)
+        if self.is_resizing and self.selected_node_index is not None and self.selected_node_index < len(self.active_list):
             target_node = self.active_list[self.selected_node_index]
-            if target_node.n_type == "Port":
-                return # Block resizing for ports
-            else:
+            if getattr(target_node, 'n_type', '') != "Port":
+                target_rect = target_node.rect
                 min_dim = 15.0
-                # We use temporary variables to check constraints before applying
                 new_left = target_rect.left()
                 new_right = target_rect.right()
                 new_top = target_rect.top()
                 new_bottom = target_rect.bottom()
 
                 if "right" in self.active_handle:
-                    # Ensure right is at least min_dim away from left
                     new_right = max(pos.x(), target_rect.left() + min_dim)
                 if "left" in self.active_handle:
-                    # Ensure left is at least min_dim away from right
                     new_left = min(pos.x(), target_rect.right() - min_dim)
                 if "bottom" in self.active_handle:
-                    # Ensure bottom is at least min_dim away from top
                     new_bottom = max(pos.y(), target_rect.top() + min_dim)
                 if "top" in self.active_handle:
-                    # Ensure top is at least min_dim away from bottom
                     new_top = min(pos.y(), target_rect.bottom() - min_dim)
 
                 target_rect.setLeft(new_left)
@@ -1593,20 +1680,68 @@ class DrawingCanvas(QWidget):
                 target_rect.setBottom(new_bottom)
                 self.update()
                 self.modified = True
-                
-        # Handle Dragging
-        elif self.is_dragging and self.selected_node_index is not None:
-            target_rect = self.active_list[self.selected_node_index].rect
-            target_rect.moveTopLeft(pos - self.drag_offset)
+                return
+
+        # 2. Transition Pivot Moving
+        elif self.is_moving_pivot and self.selected_transition:
+            self.selected_transition.pivot_point = pos
             self.update()
             return
-            
-        #Handle canvas panning
+
+        # 3. Group / Single Node Dragging
+        elif self.is_dragging:
+            for idx in self.selected_indices:
+                if idx < len(self.active_list):
+                    self.active_list[idx].rect.translate(delta.x(), delta.y())
+
+            for tr in self.selected_transitions:
+                tr.pivot_point += delta
+
+            self.last_drag_pos = pos
+            self.update()
+            self.modified = True
+            return
+
+        # 4. Canvas Panning
         elif self.is_panning:
-            current_raw_pos = event.position()
-            delta = current_raw_pos - self.last_mouse_pos
-            self.pan += delta / self.zoom
+            raw_delta = current_raw_pos - self.last_mouse_pos
+            self.pan += raw_delta / self.zoom
             self.last_mouse_pos = current_raw_pos
+            self.update()
+            return
+
+        # 5. Rubber-Band Box Selection Dragging
+        elif self.is_selecting_box:
+            self.selection_rect_current = pos
+            select_rect = QRectF(self.selection_rect_start, self.selection_rect_current).normalized()
+
+            new_indices = set(self.initial_box_indices)
+            new_transitions = set(self.initial_box_transitions)
+            new_connections = set(self.initial_box_connections)
+
+            id_map = {node.id: node for node in self.active_list}
+
+            for i, node in enumerate(self.active_list):
+                if select_rect.intersects(node.rect) or select_rect.contains(node.rect):
+                    new_indices.add(i)
+
+            if self.current_parent and self.current_parent.transitions:
+                for tr in self.current_parent.transitions:
+                    text_rect = self.transition_text_rect(id_map, tr)
+                    if select_rect.contains(tr.pivot_point) or (text_rect and select_rect.intersects(text_rect)):
+                        new_transitions.add(tr)
+
+            if self.current_parent and self.current_parent.connections:
+                for conn in self.current_parent.connections:
+                    path = self.connection_path(id_map, conn)
+                    if path and path.intersects(select_rect):
+                        new_connections.add(conn)
+
+            self.selected_indices = list(new_indices)
+            self.selected_transitions = list(new_transitions)
+            self.selected_connections = list(new_connections)
+            self.sync_primary_selections()
+
             self.update()
             return
             
