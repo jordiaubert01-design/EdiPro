@@ -3,7 +3,7 @@
 # 2026
 VERSION = 0.8
 
-import sys, os, math, base64, uuid, random, shutil, importlib.util, datetime
+import sys, os, math, uuid, random, shutil, importlib.util, datetime
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 import copy
@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QT
                              QFileDialog, QStatusBar, QDialog, QTabWidget, QLineEdit, QTextEdit,
                              QListWidget, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox, QTreeView,
                              QComboBox)
-from PyQt6.QtGui import (QPainter, QColor, QPen, QBrush, QAction, QPainterPath, QPolygonF, QPixmap,
+from PyQt6.QtGui import (QCursor, QPainter, QColor, QPen, QBrush, QAction, QPainterPath, QPolygonF, QPixmap,
                             QPainterPathStroker, QFont, QStandardItemModel, QStandardItem)
 from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice, pyqtSignal, QByteArray
 from PyQt6.QtSvg import QSvgRenderer
@@ -50,6 +50,8 @@ import EdiDocGen
 #TODO Implement Library list, taking all .edi files in lib subfolder, so user can select library on a drop-down list
 #TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
 #TODO Multiple selection
+#TODO Add new objects in pointer position, not on (0,0) coordinate
+#TODO Let choose in themes if connections are painted as cubic Bezier curves or straight lines
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
@@ -470,6 +472,10 @@ class Style:
         val = self.themes[self.active_theme][category][key]
         return int(val)
     
+    def get_bool(self, category, key):
+        val = self.themes[self.active_theme][category][key]
+        return bool(val)
+
 class Preferences:
     def __init__(self, filename="edipro.json"):
         self.filename = filename
@@ -925,60 +931,6 @@ class DrawingCanvas(QWidget):
                 return QPointF(bbox.right(), y)
 
         return None
-
-    def connection_path(self, id_map, connection, mini=False):
-        """Calculates the cubic Bezier path for a connection wire."""
-        parent_node = connection.parent
-        if parent_node is None:
-            return None
-
-        start_node = None
-        end_node = None
-
-        # Identify if start_id or end_id belongs to a child process block
-        for child in parent_node.children:
-            if hasattr(child, 'children') and child.children:
-                for sub in child.children:
-                    if sub.id == connection.start_id:
-                        start_node = child
-                    if sub.id == connection.end_id:
-                        end_node = child
-
-        bbox = parent_node.get_children_bounding_box()
-
-        # 1. Calculate Start Point P1
-        if start_node:
-            p1 = self.calculate_child_port_edge(start_node, connection.start_id, "OUT")
-        else:
-            if mini:
-                p1 = self.get_boundary_port_pos(parent_node, connection.start_id, bbox)
-            else:
-                port = id_map.get(connection.start_id)
-                p1 = QPointF(port.rect.right(), port.rect.center().y()) if port else None
-
-        # 2. Calculate End Point P2
-        if end_node:
-            p2 = self.calculate_child_port_edge(end_node, connection.end_id, "IN")
-        else:
-            if mini:
-                p2 = self.get_boundary_port_pos(parent_node, connection.end_id, bbox)
-            else:
-                port = id_map.get(connection.end_id)
-                p2 = QPointF(port.rect.left(), port.rect.center().y()) if port else None
-
-        if p1 is None or p2 is None:
-            return None
-
-        # 3. Create Smooth S-Curve
-        dist = abs(p2.x() - p1.x()) * 0.5
-        cp1 = QPointF(p1.x() + dist, p1.y())
-        cp2 = QPointF(p2.x() - dist, p2.y())
-
-        path = QPainterPath()
-        path.moveTo(p1)
-        path.cubicTo(cp1, cp2, p2)
-
-        return path
     
     def get_boundary_port_pos(self, parent_node, port_id, bbox):
         """Calculates the anchor position for a parent boundary port on the miniature box edge."""
@@ -1260,9 +1212,8 @@ class DrawingCanvas(QWidget):
 
         return QPointF(x, y)
 
-    def connection_path(self, id_map, connection):
+    def connection_path(self, id_map, connection, straight=False):
         ''' Returns the path of the connection, to be painted or check if it's pressed'''
-        ''' If mini==True, connection points to the port position in the parent, not in the port position.'''
 
         start_node = None
         for n in connection.parent.children:
@@ -1309,7 +1260,12 @@ class DrawingCanvas(QWidget):
 
         path = QPainterPath()
         path.moveTo(p1)
-        path.cubicTo(cp1, cp2, p2)
+        if straight:
+            path.lineTo(QPointF(p1.x() + dist, p1.y()))
+            path.lineTo(QPointF(p1.x() + dist, p2.y()))
+            path.lineTo(p2)
+        else:
+            path.cubicTo(cp1, cp2, p2)
         
         return path
 
@@ -1372,7 +1328,6 @@ class DrawingCanvas(QWidget):
                 text_rect = QRectF(cp.x(), cp.y() - font_metrics.ascent(),
                                 max(font_metrics.horizontalAdvance(line) for line in text_lines) + 5,
                                 len(text_lines) * font_metrics.lineSpacing())
-                #painter.setPen(theme.get_pen("Transition", False))
                 painter.drawText(text_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
                                 "\n".join(text_lines))
                 
@@ -1380,10 +1335,11 @@ class DrawingCanvas(QWidget):
 
     def draw_connections(self, painter, id_map, connections):
         painter.setBrush(Qt.BrushStyle.NoBrush)
+        straight_conn = self.theme.get_bool("Connection", "straight")
+
         for conn in connections:
-            path = self.connection_path(id_map, conn)
+            path = self.connection_path(id_map, conn, straight=straight_conn)
             if path is not None:
-                #is_sel = (conn == getattr(self, 'selected_connection', None))
                 is_sel = (conn in getattr(self, 'selected_connections', []) or conn == getattr(self, 'selected_connection', None))
                 painter.setPen(self.theme.get_pen("Connection", is_sel))
                 painter.drawPath(path)
@@ -1770,44 +1726,27 @@ class DrawingCanvas(QWidget):
         self.update()
 
     def add_process(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
-        rnd = random.random()*100
-        rect = QRectF(100+rnd, 100+rnd, 120, 80)
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
+        #get current pointer position to create process at that position
+        current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom 
+
+        rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 120, 80)
         new_node = ec.Process(rect, f"Proc_{len(self.active_list)}", self.current_parent)
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
         self.structure_changed.emit()
 
-    def add_textnote(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
-        rect = QRectF(100, 100, 120, 80)
-        new_node = ec.Text(rect, f"TextNote_{len(self.active_list)}", self.current_parent)
-        self.active_list.append(new_node)
-        self.status_callback(f"Created {new_node.label}")
-        self.update()
-        self.structure_changed.emit()
-
-    def add_svg(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
-        rect = QRectF(100, 100, 120, 80)
-        path, _ = QFileDialog.getOpenFileName(self, "Open SVG file", "", "SVG (*.svg)")
-        #path = os.path.relpath(path)
-        new_node = ec.SvgNode(rect, path, self.current_parent, path)
-        self.active_list.append(new_node)
-        self.status_callback(f"Created {new_node.label}")
-        self.update()
-        self.structure_changed.emit()
-
     def add_state(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
         # Check if we are actually inside a node (the "opened" node)
         if self.current_parent is None:
             self.status_callback("Cannot add a state to the Home level. Enter a node first.")
             return
-        
+
         # Create the state at a default position within the local coordinates
-        rect = QRectF(50, 50, 180, 100)
+        current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom
+        rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 180, 100)
         
         # Pass self.current_parent as the parent of this new state
         new_state = ec.State(rect, f"State_{len(self.active_list)}", self.current_parent)
@@ -1818,15 +1757,43 @@ class DrawingCanvas(QWidget):
         self.update()
         self.structure_changed.emit()
         
+    def add_textnote(self):
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
+        #get current pointer position to create text note at that position
+        current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom
+        rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 120, 80)
+
+        new_node = ec.Text(rect, f"TextNote_{len(self.active_list)}", self.current_parent)
+        self.active_list.append(new_node)
+        self.status_callback(f"Created {new_node.label}")
+        self.update()
+        self.structure_changed.emit()
+
+    def add_svg(self):
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
+
+        current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom
+        rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 120, 80)
+
+        path, _ = QFileDialog.getOpenFileName(self, "Open SVG file", "", "SVG (*.svg)")
+        #path = os.path.relpath(path)
+        new_node = ec.SvgNode(rect, path, self.current_parent, path)
+        self.active_list.append(new_node)
+        self.status_callback(f"Created {new_node.label}")
+        self.update()
+        self.structure_changed.emit()
+
     def add_in_port(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
         # Check if we are actually inside a node (the "opened" node)
         if self.current_parent is None:
             self.status_callback("Cannot add a port to the Home level. Enter a node first.")
             return
         
-        # Create the state at a default position within the local coordinates
-        rect = QRectF(50, 50, 180, 100)
+        # Create the port at a default position within the local coordinates
+        current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom
+        rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 180, 100)
+
         new_port = ec.Port(rect, f"Input{len(self.active_list)}", self.current_parent, "IN", "0")
         
         # Add to the list and update the UI
@@ -1836,14 +1803,16 @@ class DrawingCanvas(QWidget):
         self.structure_changed.emit()
         
     def add_out_port(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
         # Check if we are actually inside a node (the "opened" node)
         if self.current_parent is None:
             self.status_callback("Cannot add a port to the Home level. Enter a node first.")
             return
         
-        # Create the state at a default position within the local coordinates
-        rect = QRectF(50, 50, 180, 100)
+        # Create the port at a default position within the local coordinates
+        current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom
+        rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 180, 100)
+
         new_port = ec.Port(rect, f"Output{len(self.active_list)}", self.current_parent, "OUT", "0")
         
         # Add to the list and update the UI
@@ -1853,15 +1822,16 @@ class DrawingCanvas(QWidget):
         self.structure_changed.emit()
 
     def add_register(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
         # Check if we are actually inside a node (the "opened" node)
         if self.current_parent is None:
-            self.status_callback("Cannot add a register Home level. Enter a node first.")
+            self.status_callback("Cannot add a register to the Home level. Enter a node first.")
             return
         
-        # Create the state at a default position within the local coordinates
-        rnd = random.random()*50
-        rect = QRectF(50+rnd, 50+rnd, 100,100)
+        # Create the port at a default position within the local coordinates
+        current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom
+        rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 180, 100)
+
         new_reg = ec.Register(rect, f"Register{len(self.active_list)}", self.current_parent, "0")
         
         # Add to the list and update the UI
@@ -1871,7 +1841,7 @@ class DrawingCanvas(QWidget):
         self.structure_changed.emit()
 
     def add_transition(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
         # Enters the mode to create a transition between two states
         # Ensure we are inside a node where states exist
         if self.current_parent is None:
@@ -1885,7 +1855,7 @@ class DrawingCanvas(QWidget):
         self.structure_changed.emit()
         
     def start_connection(self):
-        self.save_snapshot() # Capture state BEFORE deletion for Undo/Redo functionality
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
         self.canvas.connection_mode = True
         self.canvas.transition_mode = False
         self.canvas.first_port_data = None # This will now store (node_id, port_idx)

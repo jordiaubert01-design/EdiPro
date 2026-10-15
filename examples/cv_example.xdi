@@ -6,22 +6,6 @@
     <Attribute name="Author" value="IDJA01"/>
     <Attribute name="import" value="cv2"/>
     <Attribute name="import" value="numpy as np"/>
-    <Process id="67441c92-ce66-49b9-9121-7baa5f20031c" label="ToGray" x="553" y="309" w="137" h="103">
-      <Description>Default description</Description>
-      <Action/>
-      <State id="e85be8b7-ead5-47d8-9571-d7ded0620d83" label="State" x="226" y="351" w="180" h="100" initial="1" init_action="">
-        <Description>Default description</Description>
-        <Action>Output = cv2.cvtColor(Input, cv2.COLOR_BGR2GRAY)
-</Action>
-        <InitAction/>
-      </State>
-      <Port id="d583e2f6-922b-42bb-a624-326868be673f" label="Input" x="100" y="100" w="30" h="15" direction="IN" class="">
-        <Description>Default description</Description>
-      </Port>
-      <Port id="732a5a65-355e-4ad2-944e-98d620029af9" label="Output" x="500" y="100" w="30" h="15" direction="OUT" class="">
-        <Description>Default description</Description>
-      </Port>
-    </Process>
     <Process id="c2d138c3-87f0-4a8c-b17b-a023180d938e" label="Capture" x="110" y="231" w="120" h="80">
       <Description>Captures a video frame</Description>
       <Action/>
@@ -33,19 +17,6 @@
 </InitAction>
       </State>
       <Port id="be5e3e07-b741-44f0-8df9-101f47e24b95" label="Frame" x="500" y="100" w="30" h="15" direction="OUT" class="int">
-        <Description>Default description</Description>
-      </Port>
-    </Process>
-    <Process id="ca22d897-8287-49a4-831d-0138262bda34" label="ImShow" x="939" y="243" w="120" h="80">
-      <Description>Default description</Description>
-      <Action/>
-      <State id="1c04efed-0464-4572-a9c8-8e6092fabc83" label="State_1" x="274" y="214" w="180" h="100" initial="1" init_action="">
-        <Description>Default description</Description>
-        <Action>cv2.imshow('Output', Image)
-</Action>
-        <InitAction/>
-      </State>
-      <Port id="7f021fbc-81a3-48ae-a05c-cf8e873e5372" label="Image" x="100" y="100" w="30" h="15" direction="IN" class="">
         <Description>Default description</Description>
       </Port>
     </Process>
@@ -68,6 +39,22 @@
         <Description>Factor to be applied to the output image</Description>
       </Register>
     </Process>
+    <Process id="67441c92-ce66-49b9-9121-7baa5f20031c" label="ToGray" x="553" y="309" w="137" h="103">
+      <Description>Default description</Description>
+      <Action/>
+      <State id="e85be8b7-ead5-47d8-9571-d7ded0620d83" label="State" x="226" y="351" w="180" h="100" initial="1" init_action="">
+        <Description>Default description</Description>
+        <Action>Output = cv2.cvtColor(Input, cv2.COLOR_BGR2GRAY)
+</Action>
+        <InitAction/>
+      </State>
+      <Port id="d583e2f6-922b-42bb-a624-326868be673f" label="Input" x="100" y="100" w="30" h="15" direction="IN" class="">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="732a5a65-355e-4ad2-944e-98d620029af9" label="Output" x="500" y="100" w="30" h="15" direction="OUT" class="">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
     <Process id="42d240b3-0029-4130-b89b-69778440e99e" label="Blur" x="675" y="109" w="157" h="122">
       <Description>Default description</Description>
       <Action/>
@@ -83,7 +70,61 @@
         <Description>Default description</Description>
       </Port>
     </Process>
-    <Process id="9de189c4-0a60-483f-9735-9222a6d1a870" label="ImShow" x="784" y="481" w="153" h="128">
+    <Process id="4a4c0261-75fd-4db3-acdf-aeabb224008a" label="FaceDetect" x="961" y="483" w="120" h="80">
+      <Description/>
+      <Action/>
+      <State id="42c99c34-b2b3-4fa4-9b98-1b5da4c6bdbf" label="State_2" x="257" y="383" w="544" h="236" initial="1" init_action="face_cascade = cv2.CascadeClassifier('opencv-files/lbpcascade_frontalface.xml')
+">
+        <Description/>
+        <Action>#let's detect multiscale (some images may be closer to camera than others) images
+#result is a list of faces
+Faces = face_cascade.detectMultiScale(gray, scaleFactor=1.2, minNeighbors=5)
+</Action>
+        <InitAction>face_cascade = cv2.CascadeClassifier('opencv-files/lbpcascade_frontalface.xml')
+</InitAction>
+      </State>
+      <Port id="8495b409-bb83-4a57-b2d1-f2f969cdf673" label="gray" x="100" y="100" w="30" h="15" direction="IN" class="">
+        <Description>gray image</Description>
+      </Port>
+      <Port id="1be84e89-360f-4f2f-8827-0bc3c5015664" label="Faces" x="1312" y="211" w="30" h="15" direction="OUT" class="">
+        <Description>Output is list of faces detected</Description>
+      </Port>
+    </Process>
+    <Process id="60d12c86-6db4-4b1c-8359-a2a1c899581e" label="OverlayRects" x="1217" y="390" w="160" h="121">
+      <Description/>
+      <Action/>
+      <State id="faabbc2e-c3fc-43d4-a6c9-8963be7ad1ff" label="Overlay" x="447" y="471" w="288" h="221" initial="1" init_action="">
+        <Description/>
+        <Action>ImgOut = Image
+for (ex,ey,ew,eh) in Rectangles:
+  cv2.rectangle(ImgOut, (ex,ey), (ex+ew, ey+eh), (0, 255, 0), 2)
+</Action>
+        <InitAction/>
+      </State>
+      <Port id="126280e8-9c24-405c-83f6-d10db028a14c" label="Image" x="152" y="163" w="30" h="15" direction="IN" class="">
+        <Description>Input image</Description>
+      </Port>
+      <Port id="10bd743e-20ea-4f2e-964a-6782ceb91ab4" label="ImgOut" x="962" y="348" w="30" h="15" direction="OUT" class="int">
+        <Description/>
+      </Port>
+      <Port id="5aecfbd6-6532-44a8-b7ee-26e4427dcfe1" label="Rectangles" x="145" y="308" w="30" h="15" direction="IN" class="">
+        <Description>List of rectangles to overlay on image</Description>
+      </Port>
+    </Process>
+    <Process id="ca22d897-8287-49a4-831d-0138262bda34" label="ImShow" x="1508" y="432" w="120" h="80">
+      <Description>Default description</Description>
+      <Action/>
+      <State id="1c04efed-0464-4572-a9c8-8e6092fabc83" label="State_1" x="274" y="214" w="180" h="100" initial="1" init_action="">
+        <Description>Default description</Description>
+        <Action>cv2.imshow('Output', Image)
+</Action>
+        <InitAction/>
+      </State>
+      <Port id="7f021fbc-81a3-48ae-a05c-cf8e873e5372" label="Image" x="100" y="100" w="30" h="15" direction="IN" class="">
+        <Description>Default description</Description>
+      </Port>
+    </Process>
+    <Process id="9de189c4-0a60-483f-9735-9222a6d1a870" label="ImShow" x="997" y="739" w="153" h="128">
       <Description>Default description</Description>
       <Action/>
       <State id="105734f8-737c-4e05-a94d-cd3498eb0220" label="Show" x="274" y="214" w="479" h="192" initial="1" init_action="font = cv2.FONT_HERSHEY_SIMPLEX
@@ -128,7 +169,10 @@ cv2.imshow('Output2', Image)
     <Connection start_id="fec82ab9-537f-451e-8210-478efd7964ad" end_id="cf518b86-6119-4e12-8320-fbd93ede0878"/>
     <Connection start_id="be5e3e07-b741-44f0-8df9-101f47e24b95" end_id="c713c8f6-d1a5-4fce-8228-9b183e67ca44"/>
     <Connection start_id="1401b1fc-2825-45b4-8e67-e7902bab5795" end_id="d31ee3ba-3452-4277-828d-dcfed2aa25b3"/>
-    <Connection start_id="6d6e8822-e671-4d14-9430-272f4f8f5577" end_id="7f021fbc-81a3-48ae-a05c-cf8e873e5372"/>
     <Connection start_id="732a5a65-355e-4ad2-944e-98d620029af9" end_id="10459ada-e08b-4b7f-b28e-6f6b248ba480"/>
+    <Connection start_id="732a5a65-355e-4ad2-944e-98d620029af9" end_id="8495b409-bb83-4a57-b2d1-f2f969cdf673"/>
+    <Connection start_id="1be84e89-360f-4f2f-8827-0bc3c5015664" end_id="5aecfbd6-6532-44a8-b7ee-26e4427dcfe1"/>
+    <Connection start_id="10bd743e-20ea-4f2e-964a-6782ceb91ab4" end_id="7f021fbc-81a3-48ae-a05c-cf8e873e5372"/>
+    <Connection start_id="732a5a65-355e-4ad2-944e-98d620029af9" end_id="126280e8-9c24-405c-83f6-d10db028a14c"/>
   </Node>
 </EdiDiagram>
