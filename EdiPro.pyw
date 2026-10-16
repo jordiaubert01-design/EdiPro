@@ -1,7 +1,7 @@
 # EdiPro - Dataflow & StateMachine Diagram Editor with code generation
 # Author: Jordi Aubert
 # 2026
-VERSION = 0.8
+VERSION = 0.9
 
 import sys, os, math, uuid, random, shutil, importlib.util, datetime
 import xml.etree.ElementTree as ET
@@ -20,14 +20,18 @@ from PyQt6.QtSvg import QSvgRenderer
 import edi_license
 import EdiClasses as ec
 import EdiDocGen
+#import EdiGemini
 
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bounding box position
 #TODO When exporting to HTML, dark modes generate unreadable images
+#TODO The path shown in top-left corner should not be affected by pan/zoom
+#TODO initial values of ports are lost after save/load file
 
 #------ NEW FEATURES
 #TODO Change color and thickness of any block/connection/etc.
 #TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
+#TODO Add Gemini code assistant, to generate code or diagram components from a prompt, using Google Gemini API
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -483,7 +487,8 @@ class Preferences:
             "Theme": "Classic",
             "Coder": "EdiCoder.py",
             "Autoload": "Yes",
-            "Recent": ""
+            "Recent": "",
+            "GeminiAPIKey": ""
         }
         self.load()
 
@@ -1392,6 +1397,15 @@ class DrawingCanvas(QWidget):
         # 1. Build a local ID map of active elements for transition lookup
         id_map = {node.id: node for node in self.active_list}
 
+        # Path/Breadcrumb helper
+        curr = self.current_parent
+        path=""
+        while curr:
+            path = curr.label + ">>" + path
+            curr = curr.parent
+        painter.setPen(self.theme.get_color("Global","path_color"))
+        painter.drawText(15, 25, f">> {path}")
+
         # --- APPLY ZOOM ---
         painter.save() # Save the state to restore it later if needed
         painter.scale(self.zoom, self.zoom)
@@ -1402,15 +1416,6 @@ class DrawingCanvas(QWidget):
             self.draw_transitions(painter, id_map, self.current_parent.transitions)
             self.draw_connections(painter, id_map, self.current_parent.connections)
         self.draw_diagram(painter, self.current_parent, False)
-
-        # Path/Breadcrumb helper
-        curr = self.current_parent
-        path=""
-        while curr:
-            path = curr.label + ">>" + path
-            curr = curr.parent
-        painter.setPen(self.theme.get_color("Global","path_color"))
-        painter.drawText(15, 25, f">> {path}")
 
         # --- DRAW RUBBER-BAND SELECTION RECTANGLE ---
         if self.is_selecting_box:
@@ -2143,8 +2148,13 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(self.canvas)
         self.splitter.addWidget(self.sidebar)
 
+        # --- ADD GEMINI PANEL ---
+        #self.ai_panel = EdiGemini.GeminiPanel(self)
+        #self.ai_panel.setVisible(False) # Hidden by default
+        #self.splitter.addWidget(self.ai_panel)
+
         # Set initial sizes (Canvas gets more space than Treeview and Library)
-        self.splitter.setSizes([200, 700, 200])
+        self.splitter.setSizes([200, 700, 200, 200])
 
         # Add the splitter to the main layout
         main_layout.addWidget(self.splitter)
@@ -2329,13 +2339,17 @@ class MainWindow(QMainWindow):
         show_tree_act = QAction("Show Diagram &Tree", self, checkable=True)
         show_tree_act.setShortcut("Ctrl+T")
         show_tree_act.triggered.connect(self.toggle_tree_view)
-        
+        show_ai_act = QAction("Show &Gemini AI", self, checkable=True)
+        show_ai_act.setShortcut("Ctrl+G")
+        show_ai_act.triggered.connect(lambda visible: self.ai_panel.setVisible(visible))
+
         edit_menu.addAction(zoom_100)
         edit_menu.addAction(zoom_up)
         edit_menu.addAction(zoom_down)
         edit_menu.addAction(show_tree_act)
         edit_menu.addAction(show_library)
         edit_menu.addAction(show_calc)
+        edit_menu.addAction(show_ai_act) # <--- Add the action to the menu
 
         # --- HELP MENU ---
         help_menu = menu_bar.addMenu("&Help")
@@ -2434,14 +2448,14 @@ class MainWindow(QMainWindow):
         # If using a QSplitter, you may want to refresh the sizes
         if visible:
             # Restore a reasonable size if it was collapsed
-            self.splitter.setSizes([200, 700, 200])
+            self.splitter.setSizes([200, 700, 200, 200])
 
     def toggle_tree_view(self, visible):
         """Toggles visibility of the left tree sidebar and refreshes its content."""
         self.left_panel.setVisible(visible)
         if visible:
             self.populate_diagram_tree()
-            self.splitter.setSizes([200, 700, 200])
+            self.splitter.setSizes([200, 700, 200, 200])
 
     def refresh_tree(self):
         self.tree_view.update()  # Ensure the tree view is updated after adding a new process
@@ -2691,6 +2705,7 @@ class MainWindow(QMainWindow):
             elif node.n_type == "Port":
                 n_el.set("direction", node.direction)
                 n_el.set("class", node.n_class)
+                n_el.set("value", str(node.value))
             elif node.n_type in {"Register", "Port"}:               
                 n_el.set("class", node.n_class)
                 n_el.set("value", str(node.value))
@@ -2788,7 +2803,8 @@ class MainWindow(QMainWindow):
                 elif tag == "Port":
                     node = ec.Port(r, n_el.get("label"), parent=p)
                     node.direction = n_el.get("direction", "IN")
-                    node.n_class = n_el.get("class", "int")
+                    node.n_class = n_el.get("class", "")
+                    node.value = n_el.get("value", "")
                 elif tag == "Register":
                     node = ec.Register(r, n_el.get("label"), parent=p, value=n_el.get("value", 0))
                     node.n_class = n_el.get("class", "int")

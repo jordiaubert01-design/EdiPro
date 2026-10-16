@@ -103,8 +103,13 @@ class CodeGenerator:
                 
             out_trans = [t for t in transitions if t.get("start_id") == s_id]
             for t in out_trans:
-                cond = t.get("condition", "1")
-                t_action = t.get("action", "")
+
+                cond_tag = t.find("Condition")
+                cond = cond_tag.text if cond_tag is not None and cond_tag.text is not None else t.get("condition", "1")
+                
+                act_tag = t.find("Action")
+                t_action = act_tag.text if act_tag is not None and act_tag.text is not None else t.get("action", "")
+
                 target_id = t.get("end_id")
                 target_label = state_map.get(target_id)
                 
