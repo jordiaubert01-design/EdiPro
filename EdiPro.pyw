@@ -1,9 +1,9 @@
 # EdiPro - Dataflow & StateMachine Diagram Editor with code generation
 # Author: Jordi Aubert
 # 2026
-VERSION = 0.9
+VERSION = 0.8
 
-import sys, os, math, uuid, random, shutil, importlib.util, datetime
+import sys, os, math, uuid, shutil, importlib.util, datetime
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 import copy
@@ -25,13 +25,13 @@ import EdiDocGen
 #----- ISSUES
 #TODO In miniature, wire input_and output ports from the bounding box position
 #TODO When exporting to HTML, dark modes generate unreadable images
-#TODO The path shown in top-left corner should not be affected by pan/zoom
-#TODO initial values of ports are lost after save/load file
 
 #------ NEW FEATURES
 #TODO Change color and thickness of any block/connection/etc.
 #TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
 #TODO Add Gemini code assistant, to generate code or diagram components from a prompt, using Google Gemini API
+#TODO Enable objects moving in steps of 5 pixels
+#TODO Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -56,11 +56,16 @@ import EdiDocGen
 #TODO Multiple selection
 #TODO Add new objects in pointer position, not on (0,0) coordinate
 #TODO Let choose in themes if connections are painted as cubic Bezier curves or straight lines
+#TODO initial values of ports are lost after save/load file
+#TODO The path shown in top-left corner should not be affected by pan/zoom
+#TODO Requirement class, as child class of Nodes, and can be nested like other nodes.
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
 ZOOM_MIN = 0.25
 MINIATURE_SCALE_FACTOR = 0.95
+MAX_CANVAS_SIZE_X = 1600
+MAX_CANVAS_SIZE_Y = 1200
 
 EXPIRATION_DATE = datetime.date(2026,12,31) # Defines expiration date, to disable Saving after that time
 
@@ -88,6 +93,7 @@ class ec:
             self.transitions = [] 
             self.connections = []
             self.attributes = []
+            self.linked_requirements = []
             self.calculator = "1"
             self.n_type="Node"
 
@@ -163,7 +169,6 @@ class ec:
                 result = "error"
 
             # 3. Draw Label BELOW (Simulink Style)
-            #painter.setPen(Qt.GlobalColor.black)
             label_rect = QRectF(self.rect.left(), self.rect.bottom() + 5, self.rect.width(), 20)
             if show_calculator:
                 painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, self.label + " : " + str(result))
@@ -230,6 +235,37 @@ class ec:
                     
             painter.restore()
 
+    class Requirement(Node):
+        """A specialized Node that acts as a Requirement"""
+        def __init__(self, rect, label, parent):
+            super().__init__(rect, label, parent)
+            self.n_type = "Requirement"
+            #self.rect.setWidth(160)
+            #self.rect.setHeight(25)
+
+        def draw(self, painter, theme, is_selected=False):
+            painter.save()
+            # Custom pentagon shape for the port
+            x, y, w, h = self.rect.x(), self.rect.y(), self.rect.width(), self.rect.height()
+            painter.setBrush(theme.get_brush("Requirement"))
+            painter.setPen(theme.get_pen("Requirement"))
+
+            painter.drawRect(QRectF(x, y, 20, h))
+            painter.drawRect(self.rect)
+
+            # Draw text inside
+            #painter.setPen(Qt.GlobalColor.black)
+            text_pos = QRectF(x+24, y, w-2, h)
+            painter.drawText(text_pos, Qt.AlignmentFlag.AlignLeft, self.label)
+
+            # Override Node's handle drawing: ports cannot be resized, so we draw no handles
+            if is_selected:
+                painter.setPen(QPen(Qt.GlobalColor.blue, 1, Qt.PenStyle.DashLine))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(self.rect)
+                
+            painter.restore()
+            
     class Register(Node):
         """A specialized Node that acts as a signal port."""
         def __init__(self, rect, label, parent, value):
@@ -677,6 +713,30 @@ class NodePropertiesDialog(QDialog):
         btn_layout.addWidget(self.btn_add_attr)
         btn_layout.addWidget(self.btn_remove_attr)
         attr_layout.addLayout(btn_layout)
+
+        # --- Tab 3: Linked Requirements ---
+        self.tab_requirements = QWidget()
+        requirements_layout = QVBoxLayout(self.tab_requirements)
+        self.tabs.addTab(self.tab_requirements, "Requirements")
+
+        self.requirement_combo = QComboBox()
+        self.requirement_combo.addItem("Req1", None)
+        self.requirement_combo.addItem("Req2", None)
+        requirements_layout.addWidget(self.requirement_combo)
+
+        self.requirements_table = QTableWidget(0, 1)
+        self.requirements_table.setHorizontalHeaderLabels(["Linked Requirements"])
+        self.requirements_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        requirements_layout.addWidget(self.requirements_table)
+
+        requirement_btn_layout = QHBoxLayout()
+        self.btn_add_requirement = QPushButton("Add Requirement")
+        self.btn_add_requirement.clicked.connect(self.add_linked_requirement)
+        self.btn_remove_requirement = QPushButton("Remove Selected")
+        self.btn_remove_requirement.clicked.connect(self.remove_linked_requirement)
+        requirement_btn_layout.addWidget(self.btn_add_requirement)
+        requirement_btn_layout.addWidget(self.btn_remove_requirement)
+        requirements_layout.addLayout(requirement_btn_layout)
         
         # finally, add the tab widget to the dialog layout
         layout.addWidget(self.tabs)
@@ -698,6 +758,25 @@ class NodePropertiesDialog(QDialog):
         current_row = self.attribs_table.currentRow()
         if current_row >= 0:
             self.attribs_table.removeRow(current_row)
+
+    def add_linked_requirement(self):
+        requirement_id = self.requirement_combo.currentData()
+        if not requirement_id:
+            return
+        linked_ids = [self.requirements_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+                      for row in range(self.requirements_table.rowCount())]
+        if requirement_id in linked_ids:
+            return
+        row = self.requirements_table.rowCount()
+        self.requirements_table.insertRow(row)
+        item = QTableWidgetItem(self.requirement_combo.currentText())
+        item.setData(Qt.ItemDataRole.UserRole, requirement_id)
+        self.requirements_table.setItem(row, 0, item)
+
+    def remove_linked_requirement(self):
+        current_row = self.requirements_table.currentRow()
+        if current_row >= 0:
+            self.requirements_table.removeRow(current_row)
             
     def get_data(self):
         """Returns the updated data to be applied to the node."""
@@ -717,7 +796,12 @@ class NodePropertiesDialog(QDialog):
             "label": self.label_edit.text(),
             "description": self.desc_edit.toPlainText(),
             "calc": self.calc_edit.text(),
-            "attributes": attributes_list
+            "attributes": attributes_list,
+            "linked_requirements": [
+                self.requirements_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+                for row in range(self.requirements_table.rowCount())
+                if self.requirements_table.item(row, 0)
+            ]
         }
         
         # Type-specific additions
@@ -1411,6 +1495,16 @@ class DrawingCanvas(QWidget):
         painter.scale(self.zoom, self.zoom)
         painter.translate(self.pan)
 
+        #paint markers
+        painter.drawLine(0,0,20,0)
+        painter.drawLine(0,0,0,20)
+        painter.drawLine(MAX_CANVAS_SIZE_X,0,MAX_CANVAS_SIZE_X,20)
+        painter.drawLine(MAX_CANVAS_SIZE_X,0,MAX_CANVAS_SIZE_X-20,0)
+        painter.drawLine(0,MAX_CANVAS_SIZE_Y,20,MAX_CANVAS_SIZE_Y)
+        painter.drawLine(0,MAX_CANVAS_SIZE_Y,0,MAX_CANVAS_SIZE_Y-20)
+        painter.drawLine(MAX_CANVAS_SIZE_X,MAX_CANVAS_SIZE_Y,MAX_CANVAS_SIZE_X-20,MAX_CANVAS_SIZE_Y)
+        painter.drawLine(MAX_CANVAS_SIZE_X,MAX_CANVAS_SIZE_Y,MAX_CANVAS_SIZE_X,MAX_CANVAS_SIZE_Y-20)
+
         # Use localized lists from the current_parent node
         if self.current_parent is not None:
             self.draw_transitions(painter, id_map, self.current_parent.transitions)
@@ -1774,6 +1868,18 @@ class DrawingCanvas(QWidget):
         self.update()
         self.structure_changed.emit()
 
+    def add_requirement(self):
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
+        #get current pointer position to create text note at that position
+        current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom
+        rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 240, 25)
+
+        new_node = ec.Requirement(rect, f"Requirement_{len(self.active_list)}", self.current_parent)
+        self.active_list.append(new_node)
+        self.status_callback(f"Created {new_node.label}")
+        self.update()
+        self.structure_changed.emit()
+
     def add_svg(self):
         self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
 
@@ -2091,9 +2197,9 @@ class MainWindow(QMainWindow):
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
 
         # --- 1. LEFT SIDEBAR: Diagram Tree Panel ---
-        self.left_panel = QWidget()
-        self.left_panel.setVisible(False)  # Hidden by default, toggled with Ctrl+T
-        left_layout = QVBoxLayout(self.left_panel)
+        self.tree_panel = QWidget()
+        self.tree_panel.setVisible(False)  # Hidden by default, toggled with Ctrl+T
+        left_layout = QVBoxLayout(self.tree_panel)
         left_layout.addWidget(QLabel("<b>Diagram Structure</b>"))
 
         self.tree_view = QTreeView()
@@ -2144,7 +2250,7 @@ class MainWindow(QMainWindow):
 
         # Add widgets to the splitter instead of the layout directly
         # The order of adding determines the order of appearance (left to right)
-        self.splitter.addWidget(self.left_panel)
+        self.splitter.addWidget(self.tree_panel)
         self.splitter.addWidget(self.canvas)
         self.splitter.addWidget(self.sidebar)
 
@@ -2174,7 +2280,7 @@ class MainWindow(QMainWindow):
         if len(sys.argv) > 1:
             self.path = sys.argv[1]
             self.file_open()
-                
+
     def create_menus(self):
         menu_bar = self.menuBar()
 
@@ -2302,7 +2408,11 @@ class MainWindow(QMainWindow):
         new_text_act.setShortcut("N")
         new_text_act.triggered.connect(self.canvas.add_textnote)
 
-        new_svg_act = QAction("New SVG drawing", self)
+        new_text_act = QAction("New R&equirement", self)
+        new_text_act.setShortcut("E")
+        new_text_act.triggered.connect(self.canvas.add_requirement)
+
+        new_svg_act = QAction("New SV&G drawing", self)
         new_svg_act.setShortcut("G")
         new_svg_act.triggered.connect(self.canvas.add_svg)
 
@@ -2339,17 +2449,17 @@ class MainWindow(QMainWindow):
         show_tree_act = QAction("Show Diagram &Tree", self, checkable=True)
         show_tree_act.setShortcut("Ctrl+T")
         show_tree_act.triggered.connect(self.toggle_tree_view)
-        show_ai_act = QAction("Show &Gemini AI", self, checkable=True)
-        show_ai_act.setShortcut("Ctrl+G")
-        show_ai_act.triggered.connect(lambda visible: self.ai_panel.setVisible(visible))
+        #show_ai_act = QAction("Show &Gemini AI", self, checkable=True)
+        #show_ai_act.setShortcut("Ctrl+G")
+        #show_ai_act.triggered.connect(lambda visible: self.ai_panel.setVisible(visible))
 
         edit_menu.addAction(zoom_100)
         edit_menu.addAction(zoom_up)
         edit_menu.addAction(zoom_down)
         edit_menu.addAction(show_tree_act)
         edit_menu.addAction(show_library)
+        #edit_menu.addAction(show_ai_act)
         edit_menu.addAction(show_calc)
-        edit_menu.addAction(show_ai_act) # <--- Add the action to the menu
 
         # --- HELP MENU ---
         help_menu = menu_bar.addMenu("&Help")
@@ -2452,7 +2562,7 @@ class MainWindow(QMainWindow):
 
     def toggle_tree_view(self, visible):
         """Toggles visibility of the left tree sidebar and refreshes its content."""
-        self.left_panel.setVisible(visible)
+        self.tree_panel.setVisible(visible)
         if visible:
             self.populate_diagram_tree()
             self.splitter.setSizes([200, 700, 200, 200])
@@ -2772,6 +2882,7 @@ class MainWindow(QMainWindow):
             "Node": ec.Node,
             "Process": ec.Process,
             "State": ec.State,
+            "Requirement": ec.Requirement,
             "Port": ec.Port,
             "Text": ec.Text,
             "SvgNode": ec.SvgNode,
@@ -2791,6 +2902,8 @@ class MainWindow(QMainWindow):
                     node = ec.Process(r, n_el.get("label"), parent=p)
                     action_tag = n_el.find("Action")
                     node.action = action_tag.text if action_tag is not None and action_tag.text is not None else ""
+                elif tag == "Requirement":
+                    node = ec.Requirement(r, n_el.get("label"), parent=p)
                 elif tag == "State":
                     node = ec.State(r, n_el.get("label"), parent=p)
                     action_tag = n_el.find("Action")
@@ -2984,7 +3097,7 @@ class MainWindow(QMainWindow):
 
     def on_structure_changed(self):
         """Refreshes the left tree view if it is currently visible."""
-        if self.left_panel.isVisible():
+        if self.tree_panel.isVisible():
             self.populate_diagram_tree()
 
     def closeEvent(self, event):
