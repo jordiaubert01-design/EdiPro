@@ -1,6 +1,5 @@
 # EdiPro - Dataflow & StateMachine Diagram Editor with code generation
-# Author: Jordi Aubert
-# 2026
+# Author: Jordi Aubert, 2026
 VERSION = 0.8
 
 import sys, os, math, uuid, shutil, importlib.util, datetime
@@ -23,15 +22,16 @@ import EdiDocGen
 #import EdiGemini
 
 #----- ISSUES
-#TODO In miniature, wire input_and output ports from the bounding box position
-#TODO When exporting to HTML, dark modes generate unreadable images
+#TODO When cut+paste a State Machine, transitions are lost??? Not reproduced anymore  (critical!)
+#TODO Warning in console: "QPainter::end: Painter not active, aborted" appears when when resizing requirements
 
 #------ NEW FEATURES
-#TODO Change color and thickness of any block/connection/etc.
-#TODO Add message objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
+#TODO Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
+#TODO Add link between objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
 #TODO Add Gemini code assistant, to generate code or diagram components from a prompt, using Google Gemini API
 #TODO Enable objects moving in steps of 5 pixels
-#TODO Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
+#TODO In miniature, wire input_and output ports from the bounding box position
+#TODO Improve Treeview: add icons for each element type, filter, collapse/expand, drag&drop to change hierarchy, etc.
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -59,13 +59,16 @@ import EdiDocGen
 #TODO initial values of ports are lost after save/load file
 #TODO The path shown in top-left corner should not be affected by pan/zoom
 #TODO Requirement class, as child class of Nodes, and can be nested like other nodes.
+#TODO With Control pressed and left button, pan the diagram, instead of selecting objects
+#TODO When entering or leaving a node, it keeps some selected elements. It shall be reset the selected_items
+#TODO Add description to Transitions and Connections
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
 ZOOM_MIN = 0.25
 MINIATURE_SCALE_FACTOR = 0.95
 MAX_CANVAS_SIZE_X = 1600
-MAX_CANVAS_SIZE_Y = 1200
+MAX_CANVAS_SIZE_Y = 1000
 
 EXPIRATION_DATE = datetime.date(2026,12,31) # Defines expiration date, to disable Saving after that time
 
@@ -96,6 +99,7 @@ class ec:
             self.linked_requirements = []
             self.calculator = "1"
             self.n_type="Node"
+            self.icon="."
 
         def get_handles(self, size):
             """Calculates the 4 corner handles for resizing."""
@@ -143,7 +147,8 @@ class ec:
             self.children.append(ec.Port(QRectF(100,100,10,10),"Input1", parent, "IN"))
             self.children.append(ec.Port(QRectF(500,100,10,10),"Output1", parent, "OUT"))
             self.n_type="Process"
-        
+            self.icon="🔳"
+
         def draw(self, painter, theme, is_selected=False):
             painter.save()
             # 1. Draw Node Body
@@ -240,16 +245,16 @@ class ec:
         def __init__(self, rect, label, parent):
             super().__init__(rect, label, parent)
             self.n_type = "Requirement"
-            #self.rect.setWidth(160)
-            #self.rect.setHeight(25)
+            self.icon="®️"
 
         def draw(self, painter, theme, is_selected=False):
             painter.save()
-            # Custom pentagon shape for the port
+
             x, y, w, h = self.rect.x(), self.rect.y(), self.rect.width(), self.rect.height()
             painter.setBrush(theme.get_brush("Requirement"))
             painter.setPen(theme.get_pen("Requirement"))
 
+            # Custom shape for requirement
             painter.drawRect(QRectF(x, y, 20, h))
             painter.drawRect(self.rect)
 
@@ -275,6 +280,7 @@ class ec:
             self.value = value
             self.rect.setWidth(40)
             self.rect.setHeight(15)
+            self.icon="🗃️"
 
         def draw(self, painter, theme, is_selected=False):
             painter.save()
@@ -317,6 +323,7 @@ class ec:
             self.direction = direction  # "IN" or "OUT"
             self.rect.setWidth(30)
             self.rect.setHeight(15)
+            self.icon= "➡️" if direction == "IN" else "⬅️"
 
         def draw(self, painter, theme, is_selected=False):
             painter.save()
@@ -360,6 +367,7 @@ class ec:
             self.initial = init
             self.init_action = ""
             self.n_type = "State"
+            self.icon= "✴️" #🔘
 
         def draw(self, painter, theme, is_selected=False):
             painter.save()
@@ -411,7 +419,8 @@ class ec:
             self.end_id = end_id
             self.description=""
             self.parent = parent
-            
+            self.icon= "-"
+
     class Transition(Relation):
         def __init__(self, start_id, end_id, label, parent, condition="condition", action="action()"):
             super().__init__(start_id, end_id, parent)
@@ -419,6 +428,7 @@ class ec:
             self.label = label
             self.condition = condition
             self.action = action
+            self.icon= "💱"
 
     class Message(Relation):
         def __init__(self, start_id, end_id, label, parent, condition="condition", action="action()"):
@@ -427,17 +437,19 @@ class ec:
             self.label = label
             self.condition = condition
             self.action = action
-            
+            self.icon = "✉️"
+
     class Connection(Relation):
         def __init__(self, start_id, end_id, parent):
             super().__init__(start_id, end_id, parent)
-            
+            self.icon= "🔗"
+
     class Text(Node):
         """A component of a state machine."""
         def __init__(self, rect, label, parent):
             super().__init__(rect, label, parent)
-            #TODO adjust rect dimensions to text dimensions
             self.n_type = "Text"
+            self.icon= "📝"
 
         def draw(self, painter, theme, is_selected=False):
             painter.setPen(theme.get_pen("Text"))
@@ -449,6 +461,8 @@ class ec:
         def __init__(self, rect, label, parent, filename=""):
             super().__init__(rect, label, parent)
             self.n_type = "SvgNode"
+            self.icon = "🖼️"
+
             try:
                 with open(filename, "r", encoding="utf-8") as f:
                     self.svg_data = f.read()
@@ -546,7 +560,34 @@ class Preferences:
                 #print("preferences saved")
         except Exception as e:
             print(f"Error saving preferences: {e}")
+
+class AboutDialog(QDialog):
+    def __init__(self):
+        super().__init__(parent=None)
+        self.setWindowTitle(f"About EdiPro")
+        self.setMinimumWidth(500)
+        self.setMinimumHeight(400)
+        self.layout = QVBoxLayout(self)
+
+        #TODO Add icon / logo in About Dialog box
         
+        ver = QLabel(f"Edi Pro {VERSION} diagram editor")
+        description = QLabel("\nEdit diagrams of embedded systems with flow-charts and State machines\n")
+        exp = QLabel(f"License Expiration date: {EXPIRATION_DATE}\n")
+        lic = QLabel("License:")
+        license_edit = QTextEdit()
+        license_edit.setPlainText(edi_license.LICENSE) # Preserves \n explicitly
+        #self.layout.addRow("License:", self.license_edit)
+        self.layout.addWidget(ver)
+        self.layout.addWidget(description)
+        self.layout.addWidget(exp)
+        self.layout.addWidget(lic)
+        self.layout.addWidget(license_edit)
+        
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+        buttons.accepted.connect(self.accept)
+        self.layout.addWidget(buttons)
+
 class TransitionPropertiesDialog(QDialog):
     def __init__(self, transition, parent=None):
         super().__init__(parent)
@@ -579,10 +620,16 @@ class TransitionPropertiesDialog(QDialog):
         self.action_edit.setPlainText(transition.action) # Preserves \n explicitly
         self.action_edit.setFixedHeight(60)
         self.action_edit.setFont(QFont("Courier New", 10))
+        self.description_edit = QTextEdit()
+        self.description_edit.setPlainText(transition.description)
+
+        self.description_edit.setFixedHeight(60)
+        self.description_edit.setFont(QFont("Courier New", 10))
 
         form_layout.addRow("Label:", self.label_edit)
         form_layout.addRow("Condition:", self.cond_edit)
         form_layout.addRow("Action:", self.action_edit)
+        form_layout.addRow("Description:", self.description_edit)
 
         layout.addLayout(form_layout)
 
@@ -599,36 +646,10 @@ class TransitionPropertiesDialog(QDialog):
             "label": self.label_edit.text(),
             "condition": self.cond_edit.toPlainText(),
             "action": self.action_edit.toPlainText(),
+            "description": self.description_edit.toPlainText(),
             "start_id": self.start_id_edit.text().strip(),
             "end_id": self.end_id_edit.text().strip(),
         }
-
-class AboutDialog(QDialog):
-    def __init__(self):
-        super().__init__(parent=None)
-        self.setWindowTitle(f"About EdiPro")
-        self.setMinimumWidth(500)
-        self.setMinimumHeight(400)
-        self.layout = QVBoxLayout(self)
-
-        #TODO Add icon / logo in About Dialog box
-        
-        ver = QLabel(f"Edi Pro {VERSION} diagram editor")
-        description = QLabel("\nEdit diagrams of embedded systems with flow-charts and State machines\n")
-        exp = QLabel(f"License Expiration date: {EXPIRATION_DATE}\n")
-        lic = QLabel("License:")
-        license_edit = QTextEdit()
-        license_edit.setPlainText(edi_license.LICENSE) # Preserves \n explicitly
-        #self.layout.addRow("License:", self.license_edit)
-        self.layout.addWidget(ver)
-        self.layout.addWidget(description)
-        self.layout.addWidget(exp)
-        self.layout.addWidget(lic)
-        self.layout.addWidget(license_edit)
-        
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
-        buttons.accepted.connect(self.accept)
-        self.layout.addWidget(buttons)
 
 class NodePropertiesDialog(QDialog):
     def __init__(self, node, parent=None):
@@ -1445,6 +1466,7 @@ class DrawingCanvas(QWidget):
                 transition.action = data["action"]
                 transition.start_id = data["start_id"]
                 transition.end_id = data["end_id"]
+                transition.description = data["description"]
 
                 self.status_callback(f"Updated transition: {transition.label}")
                 self.update()
@@ -1590,8 +1612,9 @@ class DrawingCanvas(QWidget):
                 self.structure_changed.emit()
                 return
 
-        # --- 4. Canvas Panning (Ctrl + Right Click) ---
-        if event.button() == Qt.MouseButton.RightButton and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+        # --- 4. Canvas Panning (Ctrl + Right or Left Click) ---
+        # activate condition event.button() == Qt.MouseButton.RightButton if right click only
+        if (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
             self.is_panning = True
             self.last_mouse_pos = current_raw_pos
             return
@@ -1812,6 +1835,7 @@ class DrawingCanvas(QWidget):
                 self.zoom = 1.0
                 self.pan = QPointF(0, 0)
                 self.status_callback(f"Entered: {self.current_parent.label}")
+                self.clear_selections()
                 self.update()
                 break
 
@@ -1887,8 +1911,8 @@ class DrawingCanvas(QWidget):
         rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 120, 80)
 
         path, _ = QFileDialog.getOpenFileName(self, "Open SVG file", "", "SVG (*.svg)")
-        #path = os.path.relpath(path)
-        new_node = ec.SvgNode(rect, path, self.current_parent, path)
+        file_name = os.path.basename(path)
+        new_node = ec.SvgNode(rect, file_name, self.current_parent, path)
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
@@ -2048,7 +2072,7 @@ class DrawingCanvas(QWidget):
         pasted_node_indices = []
         for node in clip.get("nodes", []):
             node.rect.translate(25, 25)
-            node.label += " (copy)"
+            #node.label += " (copy)"
             self.active_list.append(node)
             pasted_node_indices.append(len(self.active_list) - 1)
 
@@ -2155,6 +2179,7 @@ class DrawingCanvas(QWidget):
             self.zoom = 1.0
             self.pan = QPointF(0, 0)
             self.status_callback(f"Left {old_name}")
+            self.clear_selections()
             self.update()
 
     def zoom_at(self, factor, focus_pos=None):
@@ -2198,9 +2223,33 @@ class MainWindow(QMainWindow):
 
         # --- 1. LEFT SIDEBAR: Diagram Tree Panel ---
         self.tree_panel = QWidget()
-        self.tree_panel.setVisible(False)  # Hidden by default, toggled with Ctrl+T
+        self.tree_panel.setVisible(True)  # Hidden by default, toggled with Ctrl+T
         left_layout = QVBoxLayout(self.tree_panel)
         left_layout.addWidget(QLabel("<b>Diagram Structure</b>"))
+
+        # Up and Down Buttons ---
+        btn_layout = QHBoxLayout()
+        self.btn_tree_up = QPushButton("▲ Up")
+        self.btn_tree_up.clicked.connect(self.move_tree_item_up)
+        self.btn_tree_down = QPushButton("▼ Down")
+        self.btn_tree_down.clicked.connect(self.move_tree_item_down)
+        btn_layout.addWidget(self.btn_tree_up)
+        btn_layout.addWidget(self.btn_tree_down)
+        left_layout.addLayout(btn_layout)
+
+        filt_layout = QHBoxLayout()
+        self.filt_combo = QComboBox()
+        self.filt_text = QLabel("Filter:")
+        filt_layout.addWidget(self.filt_text)
+        self.filt_combo.addItems(["All", "Processes", "States", "Ports", "Registers", "Text Notes", "Requirements"])
+        filt_layout.addWidget(self.filt_combo)
+        self.btn_collapse_all = QPushButton("➖ Collapse All")
+        self.btn_collapse_all.clicked.connect(self.collapse_all_tree_items)
+        self.btn_expand_all = QPushButton("➕ Expand All")
+        self.btn_expand_all.clicked.connect(self.expand_all_tree_items)
+        filt_layout.addWidget(self.btn_collapse_all)
+        filt_layout.addWidget(self.btn_expand_all)
+        left_layout.addLayout(filt_layout)
 
         self.tree_view = QTreeView()
         self.tree_view.setHeaderHidden(True)
@@ -2210,18 +2259,6 @@ class MainWindow(QMainWindow):
         self.tree_view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.tree_view.customContextMenuRequested.connect(self.on_tree_context_menu)
         left_layout.addWidget(self.tree_view)
-
-        # --- NEW: Up and Down Buttons ---
-        btn_layout = QHBoxLayout()
-        self.btn_tree_up = QPushButton("▲ Up")
-        self.btn_tree_up.clicked.connect(self.move_tree_item_up)
-        
-        self.btn_tree_down = QPushButton("▼ Down")
-        self.btn_tree_down.clicked.connect(self.move_tree_item_down)
-        
-        btn_layout.addWidget(self.btn_tree_up)
-        btn_layout.addWidget(self.btn_tree_down)
-        left_layout.addLayout(btn_layout)
 
         # --- 2. RIGHT SIDEBAR: Library Panel ---
         self.sidebar = QWidget()
@@ -2260,7 +2297,7 @@ class MainWindow(QMainWindow):
         #self.splitter.addWidget(self.ai_panel)
 
         # Set initial sizes (Canvas gets more space than Treeview and Library)
-        self.splitter.setSizes([200, 700, 200, 200])
+        self.splitter.setSizes([150, 700, 200, 200])
 
         # Add the splitter to the main layout
         main_layout.addWidget(self.splitter)
@@ -2447,6 +2484,7 @@ class MainWindow(QMainWindow):
         show_calc.triggered.connect(self.calc_show_action)
         show_calc.setChecked(False)  # Sidebar is visible by default
         show_tree_act = QAction("Show Diagram &Tree", self, checkable=True)
+        show_tree_act.setChecked(True)  # Tree view is visible by default
         show_tree_act.setShortcut("Ctrl+T")
         show_tree_act.triggered.connect(self.toggle_tree_view)
         #show_ai_act = QAction("Show &Gemini AI", self, checkable=True)
@@ -2553,6 +2591,14 @@ class MainWindow(QMainWindow):
             self.canvas.move_node_order(node, "down")
             self.reselect_tree_node(node)
 
+    def collapse_all_tree_items(self):
+        """Collapses all items in the tree view."""
+        self.tree_view.collapseAll()
+
+    def expand_all_tree_items(self):
+        """Expands all items in the tree view."""
+        self.tree_view.expandAll()
+
     def show_lib(self, visible):
         self.sidebar.setVisible(visible)
         # If using a QSplitter, you may want to refresh the sizes
@@ -2587,7 +2633,9 @@ class MainWindow(QMainWindow):
         """Recursively parses processes, states, ports, registers, and transitions."""
         # 1. Parse Child Nodes (Processes, States, Ports, Registers, etc.)
         for child in parent_node.children:
-            item_text = f"[{child.n_type}] {child.label}" if hasattr(child, 'n_type') else child.label
+            icon = child.icon if hasattr(child, 'icon') and child.icon else ""
+            #item_text = f"{icon}[{child.n_type}] {child.label}" if hasattr(child, 'n_type') else child.label
+            item_text = f"{icon}{child.label}"  # Simplified display text
             child_item = QStandardItem(item_text)
             child_item.setData(child, Qt.ItemDataRole.UserRole)
             child_item.setEditable(False)
@@ -2600,7 +2648,8 @@ class MainWindow(QMainWindow):
         # 2. Parse Transitions in current scope
         if hasattr(parent_node, 'transitions'):
             for tr in parent_node.transitions:
-                tr_item = QStandardItem(f"Transition: {tr.label}")
+                icon = tr.icon if hasattr(tr, 'icon') else ""
+                tr_item = QStandardItem(f"{icon}Transition: {tr.label}")
                 tr_item.setData(tr, Qt.ItemDataRole.UserRole)
                 tr_item.setEditable(False)
                 parent_item.appendRow(tr_item)
@@ -2835,7 +2884,9 @@ class MainWindow(QMainWindow):
                 condition_el.text = tr.condition
                 action_el = ET.SubElement(transition_el, "Action")
                 action_el.text = tr.action
-                
+                description_el = ET.SubElement(transition_el, "Description")
+                description_el.text = tr.description
+
             # SAVE LOCAL CONNECTIONS
             for con in node.connections:
                 ET.SubElement(n_el, "Connection", {
@@ -2942,6 +2993,7 @@ class MainWindow(QMainWindow):
         for tr_el in el.findall("Transition"):
             condition_el = tr_el.find("Condition")
             action_el = tr_el.find("Action")
+            description_tag = tr_el.find("Description", "")
             tr = ec.Transition(
                 tr_el.get("start_id"), 
                 tr_el.get("end_id"),
@@ -2950,6 +3002,7 @@ class MainWindow(QMainWindow):
                 condition_el.text if condition_el is not None and condition_el.text is not None else tr_el.get("condition", ""),
                 action_el.text if action_el is not None and action_el.text is not None else tr_el.get("action", "")
             )
+            tr.description = description_tag.text if description_tag is not None and description_tag.text is not None else ""
             x = float(tr_el.get("x", 100))
             y = float(tr_el.get("y", 100))
             tr.pivot_point = QPointF(x, y)

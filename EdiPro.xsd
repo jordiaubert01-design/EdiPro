@@ -1,55 +1,228 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
 
-  <xs:attributeGroup name="nodeAttributes">
-    <xs:attribute name="id" type="xs:string" use="required"/>
-    <xs:attribute name="label" type="xs:string" use="required"/>
-    <xs:attribute name="x" type="xs:integer" use="required"/>
-    <xs:attribute name="y" type="xs:integer" use="required"/>
-    <xs:attribute name="w" type="xs:integer" use="required"/>
-    <xs:attribute name="h" type="xs:integer" use="required"/>
-  </xs:attributeGroup>
+<xs:annotation>
+<xs:documentation>
+xs:documentation
+EdiPro XML Schema Definition (.xdi)
+Version: 0.8
 
-  <xs:complexType name="NodeType">
-    <xs:sequence>
-      <xs:element name="Description" type="xs:string" minOccurs="0"/>
-      <xs:element name="Action" type="xs:string" minOccurs="0"/>
-      <xs:choice minOccurs="0" maxOccurs="unbounded">
-        <xs:element name="Node" type="NodeType"/>
-        <xs:element name="Process" type="NodeType"/>
-        <xs:element name="State" type="NodeType"/>
-        <xs:element name="Port" type="NodeType"/>
-        <xs:element name="Register" type="NodeType"/>
-        <xs:element name="Text" type="NodeType"/>
-        <xs:element name="SvgNode" type="NodeType"/>
-        <xs:element name="Transition" type="TransitionType"/>
-        <xs:element name="Connection" type="ConnectionType"/>
-      </xs:choice>
-    </xs:sequence>
-    <xs:attributeGroup ref="nodeAttributes"/>
-    <xs:attribute name="initial" type="xs:string"/> <xs:attribute name="init_action" type="xs:string"/> <xs:attribute name="direction" type="xs:string"/> <xs:attribute name="class" type="xs:string"/> <xs:attribute name="value" type="xs:string"/> <xs:attribute name="filename" type="xs:string"/> </xs:complexType>
+  AI GENERATION GUIDELINES:
+  - Coordinate System: Always provide integer values for (x, y) and dimensions (w, h). 
+  - Bounding Boxes: Ensure spatial elements do not overlap completely. Parent nodes must be large enough to encapsulate their children geometrically.
+  - IDs: Use valid UUIDv4 strings for all 'id', 'start_id', and 'end_id' attributes.
+  - Connectivity: 'Transition' and 'Connection' edges rely strictly on 'start_id' and 'end_id' matching the UUIDs of existing target nodes.
+</xs:documentation>
+</xs:annotation>
 
-  <xs:complexType name="TransitionType">
-    <xs:attribute name="start_id" type="xs:string" use="required"/>
-    <xs:attribute name="end_id" type="xs:string" use="required"/>
-    <xs:attribute name="label" type="xs:string"/>
-    <xs:attribute name="condition" type="xs:string"/>
-    <xs:attribute name="action" type="xs:string"/>
-    <xs:attribute name="x" type="xs:integer"/>
-    <xs:attribute name="y" type="xs:integer"/>
-  </xs:complexType>
+<xs:element name="EdiDiagram">
+<xs:complexType>
+<xs:sequence>
+<xs:element name="Node" type="ContainerNodeType">
+<xs:annotation>
+<xs:documentation>
+The top-most root container of the diagram. All processes, subsystems, and global connections reside here.
+</xs:documentation>
+</xs:annotation>
+</xs:element>
+</xs:sequence>
+</xs:complexType>
+</xs:element>
 
-  <xs:complexType name="ConnectionType">
-    <xs:attribute name="start_id" type="xs:string" use="required"/>
-    <xs:attribute name="end_id" type="xs:string" use="required"/>
-  </xs:complexType>
+<xs:attributeGroup name="BoundsGroup">
+<xs:annotation>
+</xs:documentation>
+Common geometric bounding box properties required for rendering.
+</xs:documentation>
+</xs:annotation>
+<xs:attribute name="id" type="xs:string" use="required" />
+<xs:attribute name="label" type="xs:string" use="required" />
+<xs:attribute name="x" type="xs:integer" use="required" />
+<xs:attribute name="y" type="xs:integer" use="required" />
+<xs:attribute name="w" type="xs:integer" use="required" />
+<xs:attribute name="h" type="xs:integer" use="required" />
+</xs:attributeGroup>
 
-  <xs:element name="EdiDiagram">
-    <xs:complexType>
-      <xs:sequence>
-        <xs:element name="Node" type="NodeType"/>
-      </xs:sequence>
-    </xs:complexType>
-  </xs:element>
+<xs:complexType name="AttributeType">
+<xs:annotation>
+<xs:documentation>
+Key-value pair metadata attached to nodes (e.g., Coder, Author).
+</xs:documentation>
+</xs:annotation>
+<xs:attribute name="name" type="xs:string" use="required" />
+<xs:attribute name="value" type="xs:string" use="optional" default="" />
+</xs:complexType>
+
+<xs:complexType name="ConnectionType">
+<xs:annotation>
+<xs:documentation>
+Dataflow wire linking a Source Port/Register to a Target Port/Register.
+AI Note: Only map start_id and end_id to valid Port or Register UUIDs.
+</xs:documentation>
+</xs:annotation>
+<xs:attribute name="start_id" type="xs:string" use="required" />
+<xs:attribute name="end_id" type="xs:string" use="required" />
+</xs:complexType>
+
+<xs:complexType name="TransitionType">
+<xs:annotation>
+<xs:documentation>
+FSM Edge linking two States.
+Attributes x and y define the Bezier curve pivot point (control point). Place this roughly midway between the source and target states.
+</xs:documentation>
+</xs:annotation>
+<xs:sequence>
+<xs:element name="Condition" type="xs:string" minOccurs="0" />
+<xs:element name="Action" type="xs:string" minOccurs="0" />
+</xs:sequence>
+<xs:attribute name="start_id" type="xs:string" use="required" />
+<xs:attribute name="end_id" type="xs:string" use="required" />
+<xs:attribute name="label" type="xs:string" use="optional" default="" />
+<xs:attribute name="x" type="xs:integer" use="optional" default="100" />
+<xs:attribute name="y" type="xs:integer" use="optional" default="100" />
+</xs:complexType>
+
+<xs:complexType name="PortType">
+<xs:sequence>
+<xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+</xs:sequence>
+<xs:attributeGroup ref="BoundsGroup" />
+<xs:attribute name="direction" use="required">
+<xs:simpleType><xs:restriction base="xs:string">
+<xs:enumeration value="IN" />
+<xs:enumeration value="OUT" />
+</xs:restriction>
+</xs:simpleType>
+</xs:attribute>
+<xs:attribute name="class" type="xs:string" use="optional" default="int" />
+<xs:attribute name="value" type="xs:string" use="optional" default="0" />
+</xs:complexType>
+
+<xs:complexType name="RegisterType">
+<xs:sequence>
+<xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+</xs:sequence>
+<xs:attributeGroup ref="BoundsGroup" />
+<xs:attribute name="class" type="xs:string" use="optional" default="int" />
+<xs:attribute name="value" type="xs:string" use="optional" default="0" />
+</xs:complexType>
+
+<xs:complexType name="TextType">
+<xs:sequence>
+<xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+</xs:sequence>
+<xs:attributeGroup ref="BoundsGroup" />
+</xs:complexType>
+
+<xs:complexType name="RequirementType">
+<xs:sequence>
+<xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+</xs:sequence>
+<xs:attributeGroup ref="BoundsGroup" />
+</xs:complexType>
+
+<xs:complexType name="SvgNodeType">
+<xs:sequence>
+<xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+<xs:element name="SvgData" type="xs:string" minOccurs="0">
+<xs:annotation>
+<xs:documentation>
+Raw embedded SVG XML data.
+</xs:documentation>
+</xs:annotation>
+</xs:element>
+</xs:sequence>
+<xs:attributeGroup ref="BoundsGroup" />
+</xs:complexType>
+
+<xs:complexType name="StateType">
+<xs:annotation>
+<xs:documentation>
+FSM Node. Can contain sub-states for hierarchical FSMs.
+</xs:documentation>
+</xs:annotation>
+<xs:sequence>
+<xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="Action" type="xs:string" minOccurs="0" />
+<xs:element name="InitAction" type="xs:string" minOccurs="0" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+
+  <!-- Hierarchical State Children -->
+  <xs:element name="State" type="StateType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Transition" type="TransitionType" minOccurs="0" maxOccurs="unbounded" />
+</xs:sequence>
+<xs:attributeGroup ref="BoundsGroup" />
+<xs:attribute name="initial" use="optional" default="0">
+  <xs:simpleType>
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="0" />
+      <xs:enumeration value="1" />
+    </xs:restriction>
+  </xs:simpleType>
+</xs:attribute>
+<xs:attribute name="init_action" type="xs:string" use="optional" default="" />
+
+
+</xs:complexType>
+
+<xs:complexType name="ProcessType">
+<xs:annotation>
+<xs:documentation>
+Subsystem Container. Groups logic, states, ports, and internal wiring.
+AI Note: Ensure boundary 'Port' children are properly placed (x,y) inside the Process rect limits.
+</xs:documentation>
+</xs:annotation>
+<xs:sequence>
+<xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="Action" type="xs:string" minOccurs="0" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+
+  <!-- Process Children (Any valid diagram component) -->
+  <xs:element name="Process" type="ProcessType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="State" type="StateType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Port" type="PortType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Register" type="RegisterType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Text" type="TextType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Requirement" type="RequirementType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="SvgNode" type="SvgNodeType" minOccurs="0" maxOccurs="unbounded" />
+  
+  <!-- Edges -->
+  <xs:element name="Transition" type="TransitionType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Connection" type="ConnectionType" minOccurs="0" maxOccurs="unbounded" />
+</xs:sequence>
+<xs:attributeGroup ref="BoundsGroup" />
+
+
+</xs:complexType>
+
+<xs:complexType name="ContainerNodeType">
+<xs:annotation>
+<xs:documentation>
+The Root object container structure.
+</xs:documentation>
+</xs:annotation>
+<xs:sequence>
+<xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+
+  <!-- Root level allows any component -->
+  <xs:element name="Process" type="ProcessType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="State" type="StateType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Port" type="PortType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Register" type="RegisterType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Text" type="TextType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Requirement" type="RequirementType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="SvgNode" type="SvgNodeType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Transition" type="TransitionType" minOccurs="0" maxOccurs="unbounded" />
+  <xs:element name="Connection" type="ConnectionType" minOccurs="0" maxOccurs="unbounded" />
+</xs:sequence>
+<xs:attributeGroup ref="BoundsGroup" />
+
+
+</xs:complexType>
 
 </xs:schema>
