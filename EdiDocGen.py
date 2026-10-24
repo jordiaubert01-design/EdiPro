@@ -171,7 +171,7 @@ def generate_html_report(root_node, canvas, path, status_callback=None):
     with document.html():
         with document.head():
             document.meta(charset="utf-8")
-            document.title(_t=f"Edi System Documentation - {root_node.label}")
+            document.title(_t=f"EdiPro System Documentation - {root_node.label}")
             with document.style():
                 document("""
                     body { font-family: 'Segoe UI', sans-serif; padding: 40px; color: #333; line-height: 1.6; }
@@ -192,6 +192,7 @@ def generate_html_report(root_node, canvas, path, status_callback=None):
                 with document.ul():
                     build_toc(root_node)
             render_level_content(root_node)
+            document.p(_t="(c) EdiPro, 2026", klass="code-text")
 
     if path:
         with open(path, "w", encoding="utf-8") as output_file:

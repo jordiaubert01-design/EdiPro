@@ -22,7 +22,6 @@ import EdiDocGen
 #import EdiGemini
 
 #----- ISSUES
-#TODO When cut+paste a State Machine, transitions are lost??? Not reproduced anymore  (critical!)
 #TODO Warning in console: "QPainter::end: Painter not active, aborted" appears when when resizing requirements
 
 #------ NEW FEATURES
@@ -31,7 +30,9 @@ import EdiDocGen
 #TODO Add Gemini code assistant, to generate code or diagram components from a prompt, using Google Gemini API
 #TODO Enable objects moving in steps of 5 pixels
 #TODO In miniature, wire input_and output ports from the bounding box position
-#TODO Improve Treeview: add icons for each element type, filter, collapse/expand, drag&drop to change hierarchy, etc.
+#TODO Improve Treeviewfilter, collapse/expand, drag&drop to change hierarchy, etc.
+#TODO Limit Undo stack to 100 actions, to avoid memory issues
+#TODO Use Description field in SVGNode to store svg data, so that the drawing can be modified
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -62,6 +63,8 @@ import EdiDocGen
 #TODO With Control pressed and left button, pan the diagram, instead of selecting objects
 #TODO When entering or leaving a node, it keeps some selected elements. It shall be reset the selected_items
 #TODO Add description to Transitions and Connections
+#TODO Improve Treeview: add icons for each element type,
+#TODO When cut+paste a State Machine, transitions are lost??? Not reproduced anymore  (critical!)
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
@@ -115,7 +118,9 @@ class ec:
             # Draw Resizing Handles if selected
             if is_selected:
                 painter.save()
-                painter.setBrush(theme.get_color("Global", "selection_color"))
+                #painter.setBrush(theme.get_color("Global", "selection_color"))
+                painter.setBrush(Qt.GlobalColor.black)
+                painter.setPen(QPen(Qt.GlobalColor.transparent,1))
                 for handle_rect in self.get_handles(HANDLE_SIZE).values():
                     painter.drawEllipse(handle_rect.center(), HANDLE_SIZE, HANDLE_SIZE)
                 painter.restore()
@@ -249,26 +254,21 @@ class ec:
 
         def draw(self, painter, theme, is_selected=False):
             painter.save()
-
-            x, y, w, h = self.rect.x(), self.rect.y(), self.rect.width(), self.rect.height()
             painter.setBrush(theme.get_brush("Requirement"))
-            painter.setPen(theme.get_pen("Requirement"))
+            painter.setPen(theme.get_pen("Requirement",is_selected))
+            x, y, w, h = self.rect.x(), self.rect.y(), self.rect.width(), self.rect.height()
 
             # Custom shape for requirement
-            painter.drawRect(QRectF(x, y, 20, h))
+            #painter.drawRect(QRectF(x, y, 20, h))
+            painter.drawLine(QPointF(x+20, y), QPointF(x+20, y+h))
             painter.drawRect(self.rect)
 
             # Draw text inside
-            #painter.setPen(Qt.GlobalColor.black)
-            text_pos = QRectF(x+24, y, w-2, h)
-            painter.drawText(text_pos, Qt.AlignmentFlag.AlignLeft, self.label)
+            if w > 26:
+                text_pos = QRectF(x+24, y, w-2, h)
+                painter.drawText(text_pos, Qt.AlignmentFlag.AlignLeft, self.label)
 
-            # Override Node's handle drawing: ports cannot be resized, so we draw no handles
-            if is_selected:
-                painter.setPen(QPen(Qt.GlobalColor.blue, 1, Qt.PenStyle.DashLine))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawRect(self.rect)
-                
+            super().draw(painter, theme, is_selected)
             painter.restore()
             
     class Register(Node):
@@ -303,7 +303,7 @@ class ec:
             # Draw text below
             painter.setPen(Qt.GlobalColor.black)
             text_pos = QRectF(x+w/2-100, y+h, 200, 20)
-            painter.drawText(text_pos, Qt.AlignmentFlag.AlignCenter, f"{self.label} : {self.value}")
+            painter.drawText(text_pos, Qt.AlignmentFlag.AlignCenter, f"{self.label}")
 
             # Override Node's handle drawing: ports cannot be resized, so we draw no handles
             if is_selected:
@@ -311,6 +311,7 @@ class ec:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRect(self.rect)
                 
+            super().draw(painter, theme, is_selected)
             painter.restore()
             
     class Port(Node):
@@ -345,6 +346,7 @@ class ec:
                     QPointF(x, y + h / 2)
                 ]
                 
+            super().draw(painter, theme, is_selected)
             painter.drawPolygon(QPolygonF(points))
             
             # Draw text below
@@ -452,9 +454,12 @@ class ec:
             self.icon= "📝"
 
         def draw(self, painter, theme, is_selected=False):
+            painter.save()
             painter.setPen(theme.get_pen("Text"))
-            painter.drawText(self.rect, Qt.AlignmentFlag.AlignCenter, self.description)
-            super().draw(painter, is_selected)
+            painter.drawRect(self.rect)
+            painter.drawText(self.rect, Qt.AlignmentFlag.AlignTop, self.description)
+            super().draw(painter, theme, is_selected)
+            painter.restore()
 
     class SvgNode(Node):
         """A node that renders embedded raw SVG data within its bounding box."""
@@ -496,7 +501,7 @@ class ec:
 
 ##### Other classes
 
-class Style:
+class ThemeManager:
     def __init__(self, theme_path="themes.json"):
         with open(theme_path, 'r') as f:
             self.themes = json.load(f)
@@ -850,7 +855,7 @@ class DrawingCanvas(QWidget):
     def __init__(self, status_callback):
         super().__init__()
         self.status_callback = status_callback
-        self.theme = Style(theme_path="themes.json")
+        self.theme = ThemeManager(theme_path="themes.json")
         self.init()
     
     def init(self):
@@ -1132,7 +1137,7 @@ class DrawingCanvas(QWidget):
                 self.draw_miniature(painter, node)
 
             # 5. Draw Resizing Handles
-            if is_selected:
+            if False: #is_selected:
                 painter.save()
                 painter.setBrush(Qt.GlobalColor.black)
                 painter.setPen(QPen(Qt.GlobalColor.transparent,1))
@@ -1497,6 +1502,10 @@ class DrawingCanvas(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
+        # QWidget painting can fail to activate during teardown/re-entrant updates. In that case, do not issue drawing calls on an inactive painter.
+        if not painter.isActive():
+            return
+        
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), self.theme.get_color("Global", "bg_color")) # Clean white canvas
 
@@ -1887,6 +1896,7 @@ class DrawingCanvas(QWidget):
         rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 120, 80)
 
         new_node = ec.Text(rect, f"TextNote_{len(self.active_list)}", self.current_parent)
+        new_node.description = "New Text Note"
         self.active_list.append(new_node)
         self.status_callback(f"Created {new_node.label}")
         self.update()
@@ -2067,6 +2077,19 @@ class DrawingCanvas(QWidget):
 
         for node in clip.get("nodes", []):
             regenerate_ids(node)
+
+        # Transitions owned by a pasted container are not in the canvas-level
+        # transition list, so remap their endpoints after every child ID is known.
+        def repair_nested_transitions(node):
+            for tr in node.transitions:
+                tr.start_id = id_map.get(tr.start_id, tr.start_id)
+                tr.end_id = id_map.get(tr.end_id, tr.end_id)
+                tr.parent = node
+            for child in node.children:
+                repair_nested_transitions(child)
+
+        for node in clip.get("nodes", []):
+            repair_nested_transitions(node)
 
         # 2. Repair internal links and paste items
         pasted_node_indices = []
@@ -2441,13 +2464,13 @@ class MainWindow(QMainWindow):
         new_transition_act.setShortcut("T")
         new_transition_act.triggered.connect(self.canvas.add_transition)
 
+        new_requirement_act = QAction("New R&equirement", self)
+        new_requirement_act.setShortcut("E")
+        new_requirement_act.triggered.connect(self.canvas.add_requirement)
+
         new_text_act = QAction("New Text &Note", self)
         new_text_act.setShortcut("N")
         new_text_act.triggered.connect(self.canvas.add_textnote)
-
-        new_text_act = QAction("New R&equirement", self)
-        new_text_act.setShortcut("E")
-        new_text_act.triggered.connect(self.canvas.add_requirement)
 
         new_svg_act = QAction("New SV&G drawing", self)
         new_svg_act.setShortcut("G")
@@ -2462,6 +2485,7 @@ class MainWindow(QMainWindow):
         object_menu.addAction(new_state_act)
         object_menu.addAction(new_transition_act)
         object_menu.addSeparator()
+        object_menu.addAction(new_requirement_act)
         object_menu.addAction(new_text_act)
         object_menu.addAction(new_svg_act)
 
@@ -2621,7 +2645,7 @@ class MainWindow(QMainWindow):
         self.tree_model.clear()
         root_node = self.canvas.root_container
 
-        root_item = QStandardItem(f"Root: {root_node.label}")
+        root_item = QStandardItem(f"🔲 {root_node.label}")
         root_item.setData(root_node, Qt.ItemDataRole.UserRole)
         root_item.setEditable(False)
         self.tree_model.appendRow(root_item)
@@ -2632,27 +2656,21 @@ class MainWindow(QMainWindow):
     def _build_tree_recursive(self, parent_node, parent_item):
         """Recursively parses processes, states, ports, registers, and transitions."""
         # 1. Parse Child Nodes (Processes, States, Ports, Registers, etc.)
+        filter = ["Process", "State", "Requirement"]
+        #filter = ["Process", "State", "Port", "Register", "TextNote", "Requirement", "SvgNode"]
         for child in parent_node.children:
-            icon = child.icon if hasattr(child, 'icon') and child.icon else ""
-            #item_text = f"{icon}[{child.n_type}] {child.label}" if hasattr(child, 'n_type') else child.label
-            item_text = f"{icon}{child.label}"  # Simplified display text
-            child_item = QStandardItem(item_text)
-            child_item.setData(child, Qt.ItemDataRole.UserRole)
-            child_item.setEditable(False)
-            parent_item.appendRow(child_item)
+            if child.n_type in filter:
+                icon = child.icon if hasattr(child, 'icon') and child.icon else ""
+                #item_text = f"{icon}[{child.n_type}] {child.label}" if hasattr(child, 'n_type') else child.label
+                item_text = f"{icon}{child.label}"  # Simplified display text
+                child_item = QStandardItem(item_text)
+                child_item.setData(child, Qt.ItemDataRole.UserRole)
+                child_item.setEditable(False)
+                parent_item.appendRow(child_item)
 
             # Recurse for nested subsystems/states
             if hasattr(child, 'children') and child.children:
                 self._build_tree_recursive(child, child_item)
-
-        # 2. Parse Transitions in current scope
-        if hasattr(parent_node, 'transitions'):
-            for tr in parent_node.transitions:
-                icon = tr.icon if hasattr(tr, 'icon') else ""
-                tr_item = QStandardItem(f"{icon}Transition: {tr.label}")
-                tr_item.setData(tr, Qt.ItemDataRole.UserRole)
-                tr_item.setEditable(False)
-                parent_item.appendRow(tr_item)
 
     def on_tree_context_menu(self, pos):
         """Opens the properties dialog when right-clicking an item in the TreeView."""
@@ -3179,8 +3197,20 @@ class MainWindow(QMainWindow):
         else:
             event.ignore()  # Keep the window open
 
+def CheckValidLicense():
+    #open license.dat
+    #decript the contents
+    #check that the license is valid:
+    # a) mac address of laptop
+    # b) expiration date > today
+    return True
+
 # Main       
 if __name__ == "__main__":
+    if CheckValidLicense() == False:
+        print("Invalid license.")
+        sys.exit(1)
+
     app = QApplication(sys.argv)
     window = MainWindow()
     window.showMaximized() # or window.show()

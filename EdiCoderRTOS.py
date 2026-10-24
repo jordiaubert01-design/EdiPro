@@ -5,6 +5,8 @@ import sys
 import os
 from datetime import datetime
 
+#TODO Add transition description in comments
+
 def sanitize_name(name):
     """Converts a label into a valid C++ identifier (e.g., 'My Process' -> 'My_Process')."""
     if not name:
@@ -85,7 +87,7 @@ class CodeGenerator:
             s_label = state_map[s.get("id")]
             s_id = s.get("id")
             
-            fsm_lines.append(f"{indent}    case {s_label}:")
+            fsm_lines.append(f"{indent}    case {s_label}: {{")
             
             action_tag = s.find("Action")
             action_text = action_tag.text if action_tag is not None else ""
@@ -129,6 +131,7 @@ class CodeGenerator:
                     fsm_lines.append(f"{indent}        }}")
                     
             fsm_lines.append(f"{indent}        break;")
+            fsm_lines.append(f"{indent}    }}")
             
         fsm_lines.append(f"{indent}}}")
         return fsm_lines
@@ -231,20 +234,35 @@ class CodeGenerator:
 
         root_processes = root_node.findall("Process")
         include_headers = []
+        headers = []
 
-        # Pass 2: Generate an individual .hpp class file for each top-level root process
+        # Pass 2: Take all attributes
+
+        for attrib in root_node.findall("Attribute"):
+            if attrib.get("name").startswith("#"):
+                include_headers.append(f"{attrib.get('name')} {attrib.get('value')} \n")
+            else:
+                headers.append(f"/* {attrib.get('name')} : {attrib.get('value')} */\n")
+        
+        # Pass 3: Generate an individual .hpp class file for each top-level root process
+        
         for proc in root_processes:
             p_name = sanitize_name(proc.get("label", "Process"))
             file_path = os.path.join(output_dir, f"{p_name}.hpp")
-            include_headers.append(f'#include "{p_name}.hpp"')
+            include_headers.append(f'#include "{p_name}.hpp"\n')
+
 
             used_queues = set()
             class_src = self.process_node_class(proc, p_name, used_queues)
 
             with open(file_path, 'w') as pf:
                 pf.write(f"/* Auto-generated Subsystem Class for {p_name} */\n")
+                pf.write(f"/* Generation Date: {datetime.today().strftime('%Y-%m-%d')} */\n")
                 pf.write(f"#ifndef {p_name.upper()}_HPP\n#define {p_name.upper()}_HPP\n\n")
-                pf.write('#include "FreeRTOS.h"\n#include "queue.h"\n\n')
+                pf.write('#include "freertos/FreeRTOS.h"\n#include "freertos/queue.h"\n\n')
+
+                for h in include_headers:
+                    pf.write(f"{h}")
                 
                 if used_queues:
                     pf.write("/* --- Extern Queue Declarations for System Wires --- */\n")
@@ -256,15 +274,18 @@ class CodeGenerator:
                 pf.write(f"\n\n#endif // {p_name.upper()}_HPP\n")
             print(f"Generated process file: {file_path}")
 
-        # Pass 3: Write out centralized coordinating main.cpp file
+        # Pass 4: Write out centralized coordinating main.cpp file
         main_path = os.path.join(output_dir, "main.cpp")
         with open(main_path, 'w') as mf:
             mf.write("/* Auto-generated Coordinating Main Runner */\n")
-            mf.write('#include "FreeRTOS.h"\n#include "task.h"\n#include "queue.h"\n')
+            mf.write(f"/* Generation Date: {datetime.today().strftime('%Y-%m-%d')} */\n")
+            for h in headers:
+                mf.write(f"{h}")
+            mf.write('#include "freertos/FreeRTOS.h"\n#include "freertos/task.h"\n#include "freertos/queue.h"\n')
             
             # Dynamically include process component definitions
             for h in include_headers:
-                mf.write(f"{h}\n")
+                mf.write(f"{h}")
             mf.write("\n#define TIME_QUANTA 10\n\n")
 
             mf.write("/* --- Instantiated Global FreeRTOS Queues --- */\n")

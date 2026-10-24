@@ -7,7 +7,7 @@
 		"Register": {"brush_color": [255, 255, 255], "pen_color": "#1a5a7a"},
 		"Connection": {"pen_color": [0, 0, 200], "straight": false },
 		"Transition": {"pen_color": [0, 50, 200]},
-		"Text" : {"pen_color": [50, 50, 50]  },
+		"Text" : {"pen_color": [100, 100, 100]  },
         "Requirement": { "brush_color": [250, 0, 0, 0], "pen_color": [250, 10, 0], "rounding": 0 }
     },
     "Simple": {
@@ -18,7 +18,7 @@
 		"Register": {"brush_color": [255, 255, 255], "pen_color": "#1a5a7a"},
 		"Connection": {"pen_color": [100, 100, 100], "straight": true },
 		"Transition": {"pen_color": [100, 100, 100]},
-		"Text" : {"pen_color": [50, 50, 50]  },
+		"Text" : {"pen_color": [100, 100, 100]  },
         "Requirement": { "brush_color": [250, 0, 0, 0], "pen_color": [250, 10, 0], "rounding": 0 }
     },
     "Midnight Dark": {
