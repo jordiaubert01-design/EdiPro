@@ -25,14 +25,12 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 #----- ISSUES
 #TODO Links must be deleted when start or end nodes are deleted, otherwise they will point to non-existing nodes
-#TODO Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
 #TODO Copy+paste of links does not work, because the copied link is not a deep copy, and when you delete the original, the copied link is also deleted. Solution: use copy.deepcopy() when copying objects
 
 #------ NEW FEATURES
 #TODO Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
 #TODO Enable objects moving in steps of 5 pixels
 #TODO In miniature, wire input_and output ports from the bounding box position
-#TODO Improve Treeview: Filter by object type
 #TODO Limit Undo stack to 100 actions, to avoid memory issues
 #TODO Use Description field in SVGNode to store svg data, so that the drawing can be modified
 #TODO Optimization: selection, cut, paste, etc, of Links+Connections+Transitions should be done altogether using the parent class Relation
@@ -71,8 +69,10 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #TODO Add link between objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
 #TODO Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
 #TODO Links should be selected with multiselect 
+#TODO Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
 #TODO Warning in console: "QPainter::end: Painter not active, aborted" appears when when resizing requirements
 #TODO Align and distribute features
+#TODO Improve Treeview: Filter by object type
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
@@ -2472,7 +2472,8 @@ class MainWindow(QMainWindow):
         self.filt_combo = QComboBox()
         self.filt_text = QLabel("Filter:")
         filt_layout.addWidget(self.filt_text)
-        self.filt_combo.addItems(["All", "Processes", "States", "Ports", "Registers", "Text Notes", "Requirements"])
+        self.filt_combo.addItems(["All", "Processes&States"])
+        self.filt_combo.currentIndexChanged.connect(self.apply_tree_filter)
         filt_layout.addWidget(self.filt_combo)
         self.btn_collapse_all = QPushButton("➖ Collapse All")
         self.btn_collapse_all.clicked.connect(self.collapse_all_tree_items)
@@ -2708,6 +2709,7 @@ class MainWindow(QMainWindow):
         object_menu.addAction(new_svg_act)
 
         #align & distribute
+        object_menu.addSeparator()
         align_menu = object_menu.addMenu("Align")
         align_left = QAction("Left", self)
         align_left.triggered.connect(lambda: self.align_objects("left"))
@@ -2722,7 +2724,6 @@ class MainWindow(QMainWindow):
         distribute_horizontally.triggered.connect(lambda: self.distribute_objects("horizontal"))
         distribute_vertically = QAction("Vertically", self)
         distribute_vertically.triggered.connect(lambda: self.distribute_objects("vertical"))
-        object_menu.addSeparator()
         align_menu.addAction(align_left)
         align_menu.addAction(align_right)
         align_menu.addAction(align_top)
@@ -3024,6 +3025,10 @@ class MainWindow(QMainWindow):
             # Restore a reasonable size if it was collapsed
             self.splitter.setSizes([150, 700, 200, 200])
 
+    def apply_tree_filter(self):
+        """Applies the selected filter to the tree view and refreshes it."""
+        self.populate_diagram_tree()
+
     def toggle_tree_view(self, visible):
         """Toggles visibility of the left tree sidebar and refreshes its content."""
         self.tree_panel.setVisible(visible)
@@ -3059,14 +3064,18 @@ class MainWindow(QMainWindow):
         root_item.setEditable(False)
         self.tree_model.appendRow(root_item)
 
-        self._build_tree_recursive(root_node, root_item)
+        if self.filt_combo.currentText() == "Processes&States":
+            filter_list = ["Process", "State"]
+        else:
+            filter_list = None  # Show all types
+        self._build_tree_recursive(root_node, root_item, filter_list)
         self.tree_view.expandAll()
 
-    def _build_tree_recursive(self, parent_node, parent_item):
+    def _build_tree_recursive(self, parent_node, parent_item, filter=None):
         """Recursively parses processes, states, ports, registers, and transitions."""
         # 1. Parse Child Nodes (Processes, States, Ports, Registers, etc.)
-        filter = ["Process", "State", "Requirement"]
-        #filter = ["Process", "State", "Port", "Register", "TextNote", "Requirement", "SvgNode"]
+        if filter is None:
+            filter = ["Process", "State", "Port", "Register", "TextNote", "Requirement", "SvgNode"]
         for child in parent_node.children:
             if child.n_type in filter:
                 icon = child.icon if hasattr(child, 'icon') and child.icon else ""
@@ -3079,7 +3088,7 @@ class MainWindow(QMainWindow):
 
             # Recurse for nested subsystems/states
             if hasattr(child, 'children') and child.children:
-                self._build_tree_recursive(child, child_item)
+                self._build_tree_recursive(child, child_item, filter)
 
     def on_tree_context_menu(self, pos):
         """Opens the properties dialog when right-clicking an item in the TreeView."""
