@@ -1,3 +1,22 @@
+"""EdiPro diagram C code generator.
+
+Reads an EdiPro XML diagram and generates C source code for its processes,
+ports, connections, and state machines. 
+Set the diagram's Target attribute to
+
+Options:
+* In your system attributes, set Target="Arduino" to generate an .ino file (Arduino IDE compatible).
+Otherwise, an ANSI C .c file is generated.
+
+Usage:
+    python EdiCoder.py [diagram.xdi]
+or
+    import module and use CodeGenerator().generate("diagram.xdi", "output_dir")
+
+Generated files are written to the src_generated directory.
+
+"""
+
 import os
 import xml.etree.ElementTree as ET
 import re
@@ -6,6 +25,11 @@ from datetime import datetime
 
 #----- ISSUES
 #TODO Wires are created as doubles. They shall be the destination port type
+
+#------ NEW FEATURES
+#TODO Generate Loop() and setup() functions for Arduino compatibility, based on a parameter defined by user
+
+#----- DONE
 
 def sanitize_name(name):
     """Converts a label into a valid C identifier (e.g., 'My State 1' -> 'My_State_1')."""
@@ -30,9 +54,9 @@ class CodeGenerator:
                 f.write(f"/* {attrib.get('name')} : {attrib.get('value')} */\n")
 
         f.write("\n")
-        f.write("#include <stdio.h>\n")
-        f.write("#include <stdbool.h>\n")
-        f.write("#include <string.h>\n")
+        #f.write("#include <stdio.h>\n")
+        #f.write("#include <stdbool.h>\n")
+        #f.write("#include <string.h>\n")
         for attrib in root_node.findall("Attribute"):
             if attrib.get("name").startswith("#"):
                 f.write(f"{attrib.get('name')} {attrib.get('value')}\n")
@@ -63,19 +87,29 @@ class CodeGenerator:
             impl_txt = self.process_node_func(child_proc)
             self.process_implementations.append("\n".join(impl_txt))
 
+    def attribute(self, node, attr):
+        for child in node:
+            if child.get("name") == attr:
+                return child.get("value")
+        return None
+
     def generate(self, xml_file, output_dir="."):
         if not os.path.exists(output_dir):
             os.makedirs(output_dir)
 
         tree = ET.parse(xml_file)
         root_node = tree.getroot().find("Node")
-        
+
         if root_node is None:
             print("Error: Could not find Root Node in XML.")
             return
 
-        output_file = root_node.get("label", "output") + ".c"
-        file_path = os.path.join(output_dir, f"{output_file}.c")
+        #check if Target is Arduino, else is standard C
+        target = "arduino" if self.attribute(root_node, "Target") == "Arduino" else "ansi_C"
+        extension = ".ino" if target=="arduino" else ".c"
+
+        output_file = root_node.get("label", "output")
+        file_path = os.path.join(output_dir, f"{output_file}{extension}")
 
         # Reset generation containers to avoid data leaks across multi-saves
         self.prototypes.clear()

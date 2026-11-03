@@ -1,6 +1,6 @@
 # EdiPro - Dataflow & StateMachine Diagram Editor with code generation
 # Author: Jordi Aubert, 2026
-VERSION = 0.8
+VERSION = 0.9
 
 import sys, os, math, uuid, shutil, importlib.util, datetime
 import xml.etree.ElementTree as ET
@@ -19,20 +19,23 @@ from PyQt6.QtSvg import QSvgRenderer
 import edi_license
 import EdiClasses as ec
 import EdiDocGen
-#import EdiGemini
+#MCP server imports
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from PyQt6.QtCore import QThread, pyqtSignal
 
 #----- ISSUES
-#TODO Warning in console: "QPainter::end: Painter not active, aborted" appears when when resizing requirements
+#TODO Links must be deleted when start or end nodes are deleted, otherwise they will point to non-existing nodes
+#TODO Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
+#TODO Copy+paste of links does not work, because the copied link is not a deep copy, and when you delete the original, the copied link is also deleted. Solution: use copy.deepcopy() when copying objects
 
 #------ NEW FEATURES
 #TODO Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
-#TODO Add link between objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
-#TODO Add Gemini code assistant, to generate code or diagram components from a prompt, using Google Gemini API
 #TODO Enable objects moving in steps of 5 pixels
 #TODO In miniature, wire input_and output ports from the bounding box position
-#TODO Improve Treeviewfilter, collapse/expand, drag&drop to change hierarchy, etc.
+#TODO Improve Treeview: Filter by object type
 #TODO Limit Undo stack to 100 actions, to avoid memory issues
 #TODO Use Description field in SVGNode to store svg data, so that the drawing can be modified
+#TODO Optimization: selection, cut, paste, etc, of Links+Connections+Transitions should be done altogether using the parent class Relation
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -65,6 +68,11 @@ import EdiDocGen
 #TODO Add description to Transitions and Connections
 #TODO Improve Treeview: add icons for each element type,
 #TODO When cut+paste a State Machine, transitions are lost??? Not reproduced anymore  (critical!)
+#TODO Add link between objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
+#TODO Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
+#TODO Links should be selected with multiselect 
+#TODO Warning in console: "QPainter::end: Painter not active, aborted" appears when when resizing requirements
+#TODO Align and distribute features
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
@@ -72,6 +80,8 @@ ZOOM_MIN = 0.25
 MINIATURE_SCALE_FACTOR = 0.95
 MAX_CANVAS_SIZE_X = 1600
 MAX_CANVAS_SIZE_Y = 1000
+MIN_OBJECT_SIZE = 25
+#EDIT_MODE = ["Connection", "Link", "Transition", ""]
 
 EXPIRATION_DATE = datetime.date(2026,12,31) # Defines expiration date, to disable Saving after that time
 
@@ -98,6 +108,7 @@ class ec:
             self.children = []
             self.transitions = [] 
             self.connections = []
+            self.links = []
             self.attributes = []
             self.linked_requirements = []
             self.calculator = "1"
@@ -432,14 +443,12 @@ class ec:
             self.action = action
             self.icon= "💱"
 
-    class Message(Relation):
-        def __init__(self, start_id, end_id, label, parent, condition="condition", action="action()"):
+    class Link(Relation):
+        def __init__(self, start_id, end_id, label, parent):
             super().__init__(start_id, end_id, parent)
             self.pivot_point = QPointF(100,100)
             self.label = label
-            self.condition = condition
-            self.action = action
-            self.icon = "✉️"
+            self.icon = "🔗"
 
     class Connection(Relation):
         def __init__(self, start_id, end_id, parent):
@@ -455,9 +464,19 @@ class ec:
 
         def draw(self, painter, theme, is_selected=False):
             painter.save()
+
+            #2. draw text label in bold
+            painter.setPen(theme.get_color("Text", "label_color"))            
+            r2 = self.rect.adjusted(5, 5, -5, -5)
+            painter.drawText(r2, Qt.AlignmentFlag.AlignTop, self.label)
+
+            #2. draw text description
             painter.setPen(theme.get_pen("Text"))
+            r2 = self.rect.adjusted(5, 25, -5, -5)
+            painter.drawText(r2, Qt.AlignmentFlag.AlignTop, self.description)
+            
+            #3. drawrectangle
             painter.drawRect(self.rect)
-            painter.drawText(self.rect, Qt.AlignmentFlag.AlignTop, self.description)
             super().draw(painter, theme, is_selected)
             painter.restore()
 
@@ -542,8 +561,7 @@ class Preferences:
             "Theme": "Classic",
             "Coder": "EdiCoder.py",
             "Autoload": "Yes",
-            "Recent": "",
-            "GeminiAPIKey": ""
+            "Recent": ""
         }
         self.load()
 
@@ -872,10 +890,12 @@ class DrawingCanvas(QWidget):
         #self.selected_node_index = None  #TODO Remove this one when multiple selection is working
         self.selected_indices = []       # List of selected node indices
         self.selected_transitions = []   # List of selected Transition objects 
-        self.selected_connections = []   # List of selected Connection objects        
+        self.selected_connections = []   # List of selected Connection objects   
+        self.selected_links = []         # List of selected Link objects
         self.selected_node_index = None
         self.selected_transition = None
         self.selected_connection = None
+        self.selected_link = None
         self.last_drag_pos = QPointF(0.0, 0.0)
 
         self.is_selecting_box = False
@@ -896,10 +916,10 @@ class DrawingCanvas(QWidget):
         self.zoom = 1
 
         # Interaction States
-        self.connection_mode = False
-        self.transition_mode = False
-        self.is_moving_pivot = False # New state for pivot dragging
+        self.transition_mode = self.connection_mode = self.link_mode = False
+        self.is_moving_pivot = False
         self.first_port = None # (node, port_index)
+        self.first_node = None # (node, node_index)
         
     @property
     def active_list(self):
@@ -910,15 +930,18 @@ class DrawingCanvas(QWidget):
         self.selected_indices.clear()
         self.selected_transitions.clear()
         self.selected_connections.clear()
+        self.selected_links.clear()
         self.selected_node_index = None
         self.selected_transition = None
         self.selected_connection = None
+        self.selected_link = None
 
     def sync_primary_selections(self):
         """Syncs legacy single-item references to the last clicked element in multi-selection lists."""
         self.selected_node_index = self.selected_indices[-1] if self.selected_indices else None
         self.selected_transition = self.selected_transitions[-1] if self.selected_transitions else None
         self.selected_connection = self.selected_connections[-1] if self.selected_connections else None
+        self.selected_link = self.selected_links[-1] if self.selected_links else None
 
     def save_snapshot(self):
         """Captures a deep copy of the entire root container[cite: 152]."""
@@ -1088,6 +1111,13 @@ class DrawingCanvas(QWidget):
                       (max_x - min_x) + (padding * 2), 
                       (max_y - min_y) + (padding * 2))
                       
+    def get_node_at_pos(self, pos):
+        """Returns the node that is in 'pos' position coordinates"""
+        for i, node in enumerate(self.active_list):
+            if node.rect.contains(pos):
+                return node
+        return None
+    
     def get_port_at_pos(self, pos):   # Returns the port that is in 'pos' position coordinates
         '''Gets the port and also register that is in a certain position'''
         #1: Look at Process ports (children)
@@ -1239,13 +1269,7 @@ class DrawingCanvas(QWidget):
             p2 = end_node.rect.center()
             
             # 2. Calculate Control Point (cp)
-            #mid = (p1 + p2) / 2
-            #dx, dy = p2.x() - p1.x(), p2.y() - p1.y()
-            #length = math.sqrt(dx**2 + dy**2)
-            #dist = 40 
-            #cp = QPointF(mid.x() - dy/length * dist, mid.y() + dx/length * dist) if length > 0 else mid
             cp = transition.pivot_point
-            #text_rect = self.transition_text_rect(id_map, transition)
             cp1 = cp + QPointF(-10, -10)
             cp2 = cp + QPointF(20, 10)
 
@@ -1256,7 +1280,6 @@ class DrawingCanvas(QWidget):
 
             path = QPainterPath()
             path.moveTo(p_edge1)
-            #path.cubicTo(cp, cp, p_edge2)
             path.cubicTo(cp1, cp2, p_edge2)
             
             return path, cp, p_edge2    
@@ -1327,6 +1350,38 @@ class DrawingCanvas(QWidget):
 
         return QPointF(x, y)
 
+    def link_path(self, id_map, link):
+        """Returns the path of the link, to be painted or check if it's pressed"""
+        start_node = id_map.get(link.start_id)
+        end_node = id_map.get(link.end_id)
+        if start_node is None or end_node is None:
+            return None
+
+        start_center = start_node.rect.center()
+        end_center = end_node.rect.center()
+        dx = end_center.x() - start_center.x()
+        dy = end_center.y() - start_center.y()
+        if dx == 0 and dy == 0:
+            return None
+
+        def boundary_point(rect, center, dx, dy):
+            half_width = rect.width() / 2
+            half_height = rect.height() / 2
+            scales = []
+            if dx != 0:
+                scales.append(half_width / abs(dx))
+            if dy != 0:
+                scales.append(half_height / abs(dy))
+            scale = min(scales)
+            return QPointF(center.x() + dx * scale, center.y() + dy * scale)
+
+        start = boundary_point(start_node.rect, start_center, dx, dy)
+        end = boundary_point(end_node.rect, end_center, -dx, -dy)
+        path = QPainterPath()
+        path.moveTo(start)
+        path.lineTo(end)
+        return path
+    
     def connection_path(self, id_map, connection, straight=False):
         ''' Returns the path of the connection, to be painted or check if it's pressed'''
 
@@ -1408,6 +1463,23 @@ class DrawingCanvas(QWidget):
 
         return None
 
+    def get_link_at_pos(self, pos, id_map):
+        if self.current_parent is None: return None
+        for lnk in self.current_parent.links:
+            path = self.link_path(id_map, lnk)
+            if path is None:
+                continue
+            
+            # Create a 10-pixel wide 'hit area' around the path
+            stroker = QPainterPathStroker()
+            stroker.setWidth(10)
+            hit_path = stroker.createStroke(path)
+            
+            if hit_path.contains(pos):
+                return lnk
+
+        return None
+
     def draw_transitions(self, painter, id_map, transitions):
         painter.save()
         color = Qt.GlobalColor.blue
@@ -1449,6 +1521,7 @@ class DrawingCanvas(QWidget):
         painter.restore()        
 
     def draw_connections(self, painter, id_map, connections):
+        painter.save()
         painter.setBrush(Qt.BrushStyle.NoBrush)
         straight_conn = self.theme.get_bool("Connection", "straight")
 
@@ -1458,9 +1531,19 @@ class DrawingCanvas(QWidget):
                 is_sel = (conn in getattr(self, 'selected_connections', []) or conn == getattr(self, 'selected_connection', None))
                 painter.setPen(self.theme.get_pen("Connection", is_sel))
                 painter.drawPath(path)
-            else:
-                #print("draw_connections: Path is None")
-                None
+        painter.restore()        
+
+    def draw_links(self, painter, id_map, links):
+        painter.save()
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        for link in links:
+            path = self.link_path(id_map, link)
+            if path is not None:
+                is_sel = (link in getattr(self, 'selected_links', []) or link == getattr(self, 'selected_link', None))
+                painter.setPen(self.theme.get_pen("Link", is_sel))
+                painter.drawPath(path)
+        painter.restore()        
 
     def open_transition_dialog(self, transition):
             dialog = TransitionPropertiesDialog(transition, self)
@@ -1540,6 +1623,7 @@ class DrawingCanvas(QWidget):
         if self.current_parent is not None:
             self.draw_transitions(painter, id_map, self.current_parent.transitions)
             self.draw_connections(painter, id_map, self.current_parent.connections)
+            self.draw_links(painter, id_map, self.current_parent.links)
         self.draw_diagram(painter, self.current_parent, False)
 
         # --- DRAW RUBBER-BAND SELECTION RECTANGLE ---
@@ -1617,6 +1701,28 @@ class DrawingCanvas(QWidget):
                         self.status_callback(f"Connected to {port.parent.label} Port {port.label}")
                         self.connection_mode = False
                         self.first_port = None
+                self.update()
+                self.structure_changed.emit()
+                return
+
+        # --- 3.1 Link Creation Mode ---
+        if self.link_mode:
+            node_selected = self.get_node_at_pos(pos)
+            if node_selected is None:
+                return
+        
+            if self.first_node is None:
+                #first node already selected, now select the second node
+                self.first_node = node_selected
+                self.status_callback(f"Source: {node_selected.label}. Click target port")
+            else:
+                # Create a link (connection) between first_node and second_node
+                second_node = node_selected
+                new_link = ec.Link(self.first_node.id, second_node.id, "link", self.current_parent)
+                self.current_parent.links.append(new_link)
+                self.status_callback(f"Linked {self.first_node.label} to {second_node.label}")
+                self.link_mode = False
+                self.first_node = None
                 self.update()
                 self.structure_changed.emit()
                 return
@@ -1713,7 +1819,25 @@ class DrawingCanvas(QWidget):
             self.update()
             return
 
-        # --- 8. BACKGROUND CLICK / START RUBBER-BAND SELECTION ---
+        # --- 8. LINK SELECTION ---
+        lnk = self.get_link_at_pos(pos, id_map)
+        if lnk:
+            if multi_select:
+                if lnk in self.selected_links:
+                    self.selected_links.remove(lnk)
+                else:
+                    self.selected_links.append(lnk)
+            else:
+                if lnk not in self.selected_links:
+                    self.selected_links = [lnk]
+                    self.selected_indices.clear()
+                    self.selected_transitions.clear()
+
+            self.sync_primary_selections()
+            self.update()
+            return
+
+        # --- 9. BACKGROUND CLICK / START RUBBER-BAND SELECTION ---
         if not multi_select:
             self.clear_selections()
 
@@ -1725,10 +1849,13 @@ class DrawingCanvas(QWidget):
                 self.initial_box_indices = list(self.selected_indices)
                 self.initial_box_transitions = list(self.selected_transitions)
                 self.initial_box_connections = list(self.selected_connections)
+                self.initial_box_links = list(self.selected_links)
+                self.initial
             else:
                 self.initial_box_indices = []
                 self.initial_box_transitions = []
                 self.initial_box_connections = []
+                self.initial_box_links = []
 
         self.update()
 
@@ -1746,20 +1873,19 @@ class DrawingCanvas(QWidget):
             target_node = self.active_list[self.selected_node_index]
             if getattr(target_node, 'n_type', '') != "Port":
                 target_rect = target_node.rect
-                min_dim = 15.0
                 new_left = target_rect.left()
                 new_right = target_rect.right()
                 new_top = target_rect.top()
                 new_bottom = target_rect.bottom()
 
                 if "right" in self.active_handle:
-                    new_right = max(pos.x(), target_rect.left() + min_dim)
+                    new_right = max(pos.x(), target_rect.left() + MIN_OBJECT_SIZE)
                 if "left" in self.active_handle:
-                    new_left = min(pos.x(), target_rect.right() - min_dim)
+                    new_left = min(pos.x(), target_rect.right() - MIN_OBJECT_SIZE)
                 if "bottom" in self.active_handle:
-                    new_bottom = max(pos.y(), target_rect.top() + min_dim)
+                    new_bottom = max(pos.y(), target_rect.top() + MIN_OBJECT_SIZE)
                 if "top" in self.active_handle:
-                    new_top = min(pos.y(), target_rect.bottom() - min_dim)
+                    new_top = min(pos.y(), target_rect.bottom() - MIN_OBJECT_SIZE)
 
                 target_rect.setLeft(new_left)
                 target_rect.setRight(new_right)
@@ -1805,6 +1931,7 @@ class DrawingCanvas(QWidget):
             new_indices = set(self.initial_box_indices)
             new_transitions = set(self.initial_box_transitions)
             new_connections = set(self.initial_box_connections)
+            new_links = set(self.initial_box_links)
 
             id_map = {node.id: node for node in self.active_list}
 
@@ -1824,9 +1951,16 @@ class DrawingCanvas(QWidget):
                     if path and path.intersects(select_rect):
                         new_connections.add(conn)
 
+            if self.current_parent and self.current_parent.links:
+                for lnk in self.current_parent.links:
+                    path = self.link_path(id_map, lnk)
+                    if path and path.intersects(select_rect):
+                        new_links.add(lnk)
+
             self.selected_indices = list(new_indices)
             self.selected_transitions = list(new_transitions)
             self.selected_connections = list(new_connections)
+            self.selected_links = list(new_links)
             self.sync_primary_selections()
 
             self.update()
@@ -1995,16 +2129,25 @@ class DrawingCanvas(QWidget):
 
         self.transition_mode = True
         self.connection_mode = False
+        self.link_mode = False
         self.first_port_data = None # Reset partial selection
         self.status_callback("Transition Mode: Click the source state.")
-        self.structure_changed.emit()
-        
-    def start_connection(self):
+
+    def add_connection(self):
         self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
-        self.canvas.connection_mode = True
-        self.canvas.transition_mode = False
-        self.canvas.first_port_data = None # This will now store (node_id, port_idx)
-        self.status_bar.showMessage("Connection Mode: Click the start port.")
+        self.connection_mode = True
+        self.link_mode = False
+        self.transition_mode = False
+        self.first_port_data = None
+        self.status_callback("Connection Mode: Click the start port of a node.")
+
+    def add_link(self):
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
+        self.link_mode = True
+        self.connection_mode = False
+        self.transition_mode = False
+        self.first_port_data = None # This will now store (node_id, port_idx)
+        self.status_callback("Link Mode: Click the start node.")
     
     def copy_img(self):
         """Renders the current canvas view to a pixmap and copies it to the clipboard."""
@@ -2091,6 +2234,17 @@ class DrawingCanvas(QWidget):
         for node in clip.get("nodes", []):
             repair_nested_transitions(node)
 
+        def repair_nested_connections(node):
+            for conn in node.connections:
+                conn.start_id = id_map.get(conn.start_id, conn.start_id)
+                conn.end_id = id_map.get(conn.end_id, conn.end_id)
+                conn.parent = node
+            for child in node.children:
+                repair_nested_connections(child)
+
+        for node in clip.get("nodes", []):
+            repair_nested_connections(node)
+
         # 2. Repair internal links and paste items
         pasted_node_indices = []
         for node in clip.get("nodes", []):
@@ -2173,6 +2327,16 @@ class DrawingCanvas(QWidget):
                     self.current_parent.transitions.remove(tr)
             self.selected_transitions.clear()
 
+        # 2. Delete selected links
+        if self.selected_links:
+            if not has_changes:
+                self.save_snapshot()
+                has_changes = True
+            for lnk in list(self.selected_links):
+                if self.current_parent and lnk in self.current_parent.links:
+                    self.current_parent.links.remove(lnk)
+            self.selected_links.clear()
+
         # 3. Delete selected connections
         if self.selected_connections:
             if not has_changes:
@@ -2224,6 +2388,50 @@ class DrawingCanvas(QWidget):
 
         self.status_callback(f"Zoom: {self.zoom:.2f}")
         self.update()
+
+class EdiProAPIThread(QThread):
+    apply_xml_signal = pyqtSignal(str)
+
+    def __init__(self, main_window):
+        super().__init__()
+        self.main_window = main_window
+
+    def run(self):
+        thread_self = self
+        
+        class APIHandler(BaseHTTPRequestHandler):
+            def log_message(self, format, *args): 
+                pass # Suppress terminal logging to keep things clean
+
+            def do_GET(self):
+                if self.path == '/diagram':
+                    self.send_response(200)
+                    self.send_header('Content-type', 'application/xml')
+                    self.end_headers()
+                    # Fetch canvas context
+                    xml_data = thread_self.main_window.get_canvas_xml()
+                    self.wfile.write(xml_data.encode('utf-8'))
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+            def do_POST(self):
+                if self.path == '/diagram':
+                    content_length = int(self.headers.get('Content-Length', 0))
+                    post_data = self.rfile.read(content_length).decode('utf-8')
+                    self.send_response(200)
+                    self.send_header('Content-type', 'text/plain')
+                    self.end_headers()
+                    
+                    # Safely emit signal to update PyQt GUI on the main thread
+                    thread_self.apply_xml_signal.emit(post_data)
+                    self.wfile.write(b"Success")
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+        server = HTTPServer(('127.0.0.1', 8080), APIHandler)
+        server.serve_forever()
 
 class MainWindow(QMainWindow):
 
@@ -2288,7 +2496,6 @@ class MainWindow(QMainWindow):
         self.sidebar.setVisible(False)
 
         sidebar_layout = QVBoxLayout(self.sidebar)
-        
         sidebar_layout.addWidget(QLabel("<b>Library</b>"))
 
         self.library_combo = QComboBox()
@@ -2309,15 +2516,9 @@ class MainWindow(QMainWindow):
         self.canvas.structure_changed.connect(self.on_structure_changed)
 
         # Add widgets to the splitter instead of the layout directly
-        # The order of adding determines the order of appearance (left to right)
         self.splitter.addWidget(self.tree_panel)
         self.splitter.addWidget(self.canvas)
         self.splitter.addWidget(self.sidebar)
-
-        # --- ADD GEMINI PANEL ---
-        #self.ai_panel = EdiGemini.GeminiPanel(self)
-        #self.ai_panel.setVisible(False) # Hidden by default
-        #self.splitter.addWidget(self.ai_panel)
 
         # Set initial sizes (Canvas gets more space than Treeview and Library)
         self.splitter.setSizes([150, 700, 200, 200])
@@ -2341,6 +2542,11 @@ class MainWindow(QMainWindow):
             self.path = sys.argv[1]
             self.file_open()
 
+        # Start Local API Bridge for MCP Server
+        self.api_thread = EdiProAPIThread(self)
+        self.api_thread.apply_xml_signal.connect(self.apply_api_xml)
+        #self.api_thread.start()
+
     def create_menus(self):
         menu_bar = self.menuBar()
 
@@ -2349,41 +2555,48 @@ class MainWindow(QMainWindow):
         new_action = QAction("&New", self)
         new_action.setShortcut("Ctrl+N")
         new_action.triggered.connect(self.file_new)
-        file_menu.addAction(new_action)
 
         open_action = QAction("&Open", self)
         open_action.setShortcut("Ctrl+O")
         open_action.triggered.connect(self.file_open)
-        file_menu.addAction(open_action)
 
         save_action = QAction("&Save", self)
         save_action.setShortcut("Ctrl+S")
         save_action.triggered.connect(self.file_save)
-        file_menu.addAction(save_action)
         
         save_as_action = QAction("Save as...", self)
         save_as_action.setShortcut("Ctrl+Shift+S")
         save_as_action.triggered.connect(self.file_save_as)
-        file_menu.addAction(save_as_action)
         
         doc_gen_action = QAction("HTML Doc generation", self)
         doc_gen_action.setShortcut("Ctrl+Shift+D")
         doc_gen_action.triggered.connect(self.doc_gen_html)
-        file_menu.addAction(doc_gen_action)
 
         code_gen_action = QAction("Code generation", self)
         code_gen_action.setShortcut("Ctrl+Shift+C")
         code_gen_action.triggered.connect(self.code_gen)
-        file_menu.addAction(code_gen_action)
 
         properties_action = QAction("Properties...", self)
         properties_action.setShortcut("Ctrl+P")
         properties_action.triggered.connect(self.properties)
-        file_menu.addAction(properties_action)
-        
-        file_menu.addSeparator()
         exit_action = QAction("&Exit", self)
         exit_action.triggered.connect(self.close)
+
+        #MCP Server menu option
+        show_ai_act = QAction("Start MCP Server", self, checkable=True)
+        show_ai_act.setShortcut("Ctrl+M")
+        show_ai_act.triggered.connect(self.toggle_mcp_server)
+
+        file_menu.addAction(new_action)
+        file_menu.addAction(open_action)
+        file_menu.addAction(save_action)
+        file_menu.addAction(save_as_action)
+        file_menu.addAction(doc_gen_action)
+        file_menu.addAction(code_gen_action)
+        file_menu.addAction(properties_action)        
+        file_menu.addSeparator()
+        file_menu.addAction(show_ai_act)
+        file_menu.addSeparator()
         file_menu.addAction(exit_action)
 
         # --- EDIT MENU ---
@@ -2440,9 +2653,9 @@ class MainWindow(QMainWindow):
         new_node_act.setShortcut("P")
         new_node_act.triggered.connect(self.canvas.add_process)
         
-        connect_act = QAction("Add &Connection", self)
+        connect_act = QAction("New Port &Connection", self)
         connect_act.setShortcut("C")
-        connect_act.triggered.connect(self.add_connection)
+        connect_act.triggered.connect(self.canvas.add_connection)
         
         new_state_act = QAction("New &State", self)
         new_state_act.setShortcut("S")
@@ -2464,6 +2677,10 @@ class MainWindow(QMainWindow):
         new_transition_act.setShortcut("T")
         new_transition_act.triggered.connect(self.canvas.add_transition)
 
+        new_link_act = QAction("New &Link", self)
+        new_link_act.setShortcut("L")
+        new_link_act.triggered.connect(self.canvas.add_link)
+
         new_requirement_act = QAction("New R&equirement", self)
         new_requirement_act.setShortcut("E")
         new_requirement_act.triggered.connect(self.canvas.add_requirement)
@@ -2484,10 +2701,34 @@ class MainWindow(QMainWindow):
         object_menu.addSeparator()
         object_menu.addAction(new_state_act)
         object_menu.addAction(new_transition_act)
+        object_menu.addAction(new_link_act)
         object_menu.addSeparator()
         object_menu.addAction(new_requirement_act)
         object_menu.addAction(new_text_act)
         object_menu.addAction(new_svg_act)
+
+        #align & distribute
+        align_menu = object_menu.addMenu("Align")
+        align_left = QAction("Left", self)
+        align_left.triggered.connect(lambda: self.align_objects("left"))
+        align_right = QAction("Right", self)
+        align_right.triggered.connect(lambda: self.align_objects("right"))
+        align_top = QAction("Top", self)
+        align_top.triggered.connect(lambda: self.align_objects("top"))
+        align_bottom = QAction("Bottom", self)
+        align_bottom.triggered.connect(lambda: self.align_objects("bottom"))
+        distribute_menu = object_menu.addMenu("Distribute")
+        distribute_horizontally = QAction("Horizontally", self)
+        distribute_horizontally.triggered.connect(lambda: self.distribute_objects("horizontal"))
+        distribute_vertically = QAction("Vertically", self)
+        distribute_vertically.triggered.connect(lambda: self.distribute_objects("vertical"))
+        object_menu.addSeparator()
+        align_menu.addAction(align_left)
+        align_menu.addAction(align_right)
+        align_menu.addAction(align_top)
+        align_menu.addAction(align_bottom)
+        distribute_menu.addAction(distribute_horizontally)
+        distribute_menu.addAction(distribute_vertically)
 
         # --- VIEW MENU ---
         edit_menu = menu_bar.addMenu("&View")
@@ -2511,33 +2752,127 @@ class MainWindow(QMainWindow):
         show_tree_act.setChecked(True)  # Tree view is visible by default
         show_tree_act.setShortcut("Ctrl+T")
         show_tree_act.triggered.connect(self.toggle_tree_view)
-        #show_ai_act = QAction("Show &Gemini AI", self, checkable=True)
-        #show_ai_act.setShortcut("Ctrl+G")
-        #show_ai_act.triggered.connect(lambda visible: self.ai_panel.setVisible(visible))
 
         edit_menu.addAction(zoom_100)
         edit_menu.addAction(zoom_up)
         edit_menu.addAction(zoom_down)
         edit_menu.addAction(show_tree_act)
         edit_menu.addAction(show_library)
-        #edit_menu.addAction(show_ai_act)
         edit_menu.addAction(show_calc)
 
-        # --- HELP MENU ---
-        help_menu = menu_bar.addMenu("&Help")
-        about_act = QAction("&About", self)
-        #    "Edi Pro diagram editor. \nEdit diagrams of embedded systems with flow-charts and \nState machines."))
-        about_act.triggered.connect(self.show_license)
-        help_menu.addAction(about_act)
-        
         # --- VIEW MENU -> THEMES ---
-        theme_menu = edit_menu.addMenu("Canvas &Themes")
-        
+        theme_menu = edit_menu.addMenu("Canvas &Themes")        
         for theme_name in self.canvas.theme.themes.keys():
             action = QAction(theme_name, self)
             # Use a lambda to pass the theme name to the handler
             action.triggered.connect(lambda checked, name=theme_name: self.change_theme(name))
             theme_menu.addAction(action)
+
+        # --- HELP MENU ---
+        help_menu = menu_bar.addMenu("&Help")
+        about_act = QAction("&About", self)
+        about_act.triggered.connect(self.show_license)
+        help_menu.addAction(about_act)
+        
+    # Add these two new methods anywhere inside MainWindow:
+    def get_canvas_xml(self):
+        """Serializes the current canvas into XML for the MCP server."""
+        temp_root = ET.Element("CurrentContext")
+        
+        def build(el, node):
+            n_el = ET.SubElement(el, node.n_type, {
+                "id": node.id, "label": node.label,
+                "x": str(int(node.rect.x())), "y": str(int(node.rect.y())),
+                "w": str(int(node.rect.width())), "h": str(int(node.rect.height()))
+            })
+            description_el = ET.SubElement(n_el, "Description")
+            description_el.text = getattr(node, 'description', '')
+            
+            for attr in getattr(node, 'attributes', []):
+                ET.SubElement(n_el, "Attribute", {"name": attr.name, "value": str(attr.value)})
+                
+            if node.n_type == "Process" or node.n_type == "State":
+                action_el = ET.SubElement(n_el, "Action")
+                action_el.text = getattr(node, 'action', '')
+                if node.n_type == "State":
+                    n_el.set("initial", "1" if getattr(node, 'initial', False) else "0")
+                    init_action_el = ET.SubElement(n_el, "InitAction")
+                    init_action_el.text = getattr(node, 'init_action', '')
+            elif node.n_type == "Port" or node.n_type == "Register":
+                n_el.set("class", getattr(node, 'n_class', 'int'))
+                if node.n_type == "Port":
+                    n_el.set("direction", getattr(node, 'direction', 'IN'))
+                else:
+                    n_el.set("value", str(getattr(node, 'value', '0')))
+
+            for n in getattr(node, 'children', []):
+                build(n_el, n)
+                
+            for tr in getattr(node, 'transitions', []):
+                transition_el = ET.SubElement(n_el, "Transition", {
+                    "start_id": tr.start_id, "end_id": tr.end_id,
+                    "label": tr.label,
+                    "x": str(int(tr.pivot_point.x())), "y": str(int(tr.pivot_point.y()))
+                })
+                ET.SubElement(transition_el, "Condition").text = getattr(tr, 'condition', '')
+                ET.SubElement(transition_el, "Action").text = getattr(tr, 'action', '')
+                
+            for con in getattr(node, 'connections', []):
+                ET.SubElement(n_el, "Connection", {"start_id": con.start_id, "end_id": con.end_id})
+
+        parent_node = self.canvas.current_parent
+        for child in parent_node.children:
+            build(temp_root, child)
+            
+        # Also grab top-level transitions/connections
+        for tr in getattr(parent_node, 'transitions', []):
+            transition_el = ET.SubElement(temp_root, "Transition", {
+                "start_id": tr.start_id, "end_id": tr.end_id,
+                "label": tr.label, "x": str(int(tr.pivot_point.x())), "y": str(int(tr.pivot_point.y()))
+            })
+            ET.SubElement(transition_el, "Condition").text = getattr(tr, 'condition', '')
+            ET.SubElement(transition_el, "Action").text = getattr(tr, 'action', '')
+            
+        for con in getattr(parent_node, 'connections', []):
+            ET.SubElement(temp_root, "Connection", {"start_id": con.start_id, "end_id": con.end_id})
+
+        xml_bytes = ET.tostring(temp_root, encoding="utf-8")
+
+        #temp: write bytes to a temp.xdi file for debugging
+        with open("outgoing_mcp.xml", "wb") as f:
+            f.write(xml_bytes)
+
+        return minidom.parseString(xml_bytes).toprettyxml(indent="  ")
+
+    def apply_api_xml(self, xml_payload):
+        """Applies incoming XML from the MCP server to the canvas."""
+        try:
+            wrapped_xml = f"<TempRoot>{xml_payload}</TempRoot>"
+
+            #temp: write the incoming XML to a file for debugging
+            with open("incoming_mcp.xml", "w", encoding="utf-8") as f:
+                f.write(wrapped_xml)
+
+            temp_root = ET.fromstring(wrapped_xml)
+
+            self.canvas.save_snapshot()
+            
+            parent_node = self.canvas.current_parent
+            parent_node.children.clear()
+            parent_node.transitions.clear()
+            parent_node.connections.clear()
+            self.canvas.clear_selections()
+
+            new_children = self.parse_recursive(temp_root, parent_node)
+            parent_node.children.extend(new_children)
+
+            self.canvas.update()
+            self.populate_diagram_tree()
+            self.status_bar.showMessage("Canvas updated by MCP Client ✨", 4000)
+            
+        except Exception as e:
+            print(f"Error applying MCP XML: {e}")
+            self.status_bar.showMessage(f"MCP Parsing Error: {e}", 4000)
 
     def change_theme(self, name):
         self.canvas.theme.set_theme(name)
@@ -2601,6 +2936,65 @@ class MainWindow(QMainWindow):
         if matched_item:
             self.tree_view.setCurrentIndex(matched_item.index())
 
+    def distribute_objects(self, distribution):
+        """Distributes selected nodes evenly based on the specified distribution type."""
+        if not self.canvas.selected_indices:
+            self.status_bar.showMessage("No objects selected for distribution.", 3000)
+            return
+
+        selected_nodes = [self.canvas.active_list[i] for i in self.canvas.selected_indices]
+        if len(selected_nodes) < 3:
+            self.status_bar.showMessage("Select at least 3 objects to distribute.", 3000)
+            return
+
+        # Sort nodes based on their current positions
+        if distribution == "horizontal":
+            selected_nodes.sort(key=lambda n: n.rect.x())
+            total_width = sum(n.rect.width() for n in selected_nodes)
+            spacing = (selected_nodes[-1].rect.right() - selected_nodes[0].rect.left() - total_width) / (len(selected_nodes) - 1)
+            current_x = selected_nodes[0].rect.left()
+            for node in selected_nodes:
+                node.rect.moveLeft(current_x)
+                current_x += node.rect.width() + spacing
+        elif distribution == "vertical":
+            selected_nodes.sort(key=lambda n: n.rect.y())
+            total_height = sum(n.rect.height() for n in selected_nodes)
+            spacing = (selected_nodes[-1].rect.bottom() - selected_nodes[0].rect.top() - total_height) / (len(selected_nodes) - 1)
+            current_y = selected_nodes[0].rect.top()
+            for node in selected_nodes:
+                node.rect.moveTop(current_y)
+                current_y += node.rect.height() + spacing
+
+        self.canvas.update()
+        self.status_bar.showMessage(f"Distributed {len(selected_nodes)} objects {distribution}.", 3000)
+
+    def align_objects(self, alignment):
+        """Aligns selected nodes based on the specified alignment type."""
+        if not self.canvas.selected_indices:
+            self.status_bar.showMessage("No objects selected for alignment.", 3000)
+            return
+
+        selected_nodes = [self.canvas.active_list[i] for i in self.canvas.selected_indices]
+        if not selected_nodes:
+            return
+
+        # Determine the reference position based on the first selected node
+        ref_node = selected_nodes[0]
+        ref_rect = ref_node.rect
+
+        for node in selected_nodes[1:]:
+            if alignment == "left":
+                node.rect.moveLeft(ref_rect.left())
+            elif alignment == "right":
+                node.rect.moveRight(ref_rect.right())
+            elif alignment == "top":
+                node.rect.moveTop(ref_rect.top())
+            elif alignment == "bottom":
+                node.rect.moveBottom(ref_rect.bottom())
+
+        self.canvas.update()
+        self.status_bar.showMessage(f"Aligned {len(selected_nodes)} objects to the {alignment}.", 3000)
+
     def move_tree_item_up(self):
         """Moves the selected node up in its parent list and retains selection."""
         node = self.get_selected_tree_node()
@@ -2628,14 +3022,29 @@ class MainWindow(QMainWindow):
         # If using a QSplitter, you may want to refresh the sizes
         if visible:
             # Restore a reasonable size if it was collapsed
-            self.splitter.setSizes([200, 700, 200, 200])
+            self.splitter.setSizes([150, 700, 200, 200])
 
     def toggle_tree_view(self, visible):
         """Toggles visibility of the left tree sidebar and refreshes its content."""
         self.tree_panel.setVisible(visible)
         if visible:
             self.populate_diagram_tree()
-            self.splitter.setSizes([200, 700, 200, 200])
+            self.splitter.setSizes([150, 700, 200, 200])
+
+    def toggle_mcp_server(self, start):
+        """Starts or stops the MCP server thread."""
+        if start:
+            if not self.api_thread.isRunning():
+                self.api_thread.start()
+                self.status_bar.showMessage("MCP Server started on http://localhost:8000")
+            else:
+                self.status_bar.showMessage("MCP Server is already running")
+        else:
+            if self.api_thread.isRunning():
+                self.api_thread.quit()
+                self.status_bar.showMessage("MCP Server stopped")
+            else:
+                self.status_bar.showMessage("MCP Server is not running")
 
     def refresh_tree(self):
         self.tree_view.update()  # Ensure the tree view is updated after adding a new process
@@ -2780,11 +3189,6 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, "Dynamic Compilation Failure", f"An error occurred while executing the coder: {e}")
 
-    def add_connection(self):
-        self.canvas.connection_mode = True
-        self.canvas.first_port_data = None
-        self.status_bar.showMessage("Connection Mode: Click the start port of a node.")
-
     def doc_gen_html(self):
         path = self.path + ".html"
         EdiDocGen.generate_html_report(
@@ -2911,6 +3315,12 @@ class MainWindow(QMainWindow):
                     "start_id": con.start_id, "end_id": con.end_id
                 })
 
+            # SAVE LOCAL LINKS
+            for lnk in node.links:
+                ET.SubElement(n_el, "Link", {
+                    "start_id": lnk.start_id, "end_id": lnk.end_id, "label": lnk.label
+                })
+
         #start building from root nodes
         root = ET.Element("EdiDiagram")
         build(root, self.canvas.root_container)
@@ -3030,6 +3440,11 @@ class MainWindow(QMainWindow):
         for con_el in el.findall("Connection"):
             con = ec.Connection(con_el.get("start_id"), con_el.get("end_id"), p)
             p.connections.append(con)
+
+        # LOAD LINKS
+        for link_el in el.findall("Link"):
+            link = ec.Link(link_el.get("start_id"), link_el.get("end_id"), link_el.get("label"), p)
+            p.links.append(link)
 
         return nodes
 
