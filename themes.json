@@ -7,7 +7,8 @@
 		"Register": {"brush_color": [255, 255, 255], "pen_color": "#1a5a7a"},
 		"Connection": {"pen_color": [0, 0, 200], "straight": false },
 		"Transition": {"pen_color": [0, 50, 200]},
-		"Text" : {"pen_color": [100, 100, 100]  },
+		"Link": {"pen_color": [0, 50, 200]},
+		"Text" : {"pen_color": [140, 140, 140], "label_color": [20, 20, 20]  },
         "Requirement": { "brush_color": [250, 0, 0, 0], "pen_color": [250, 10, 0], "rounding": 0 }
     },
     "Simple": {
@@ -18,7 +19,8 @@
 		"Register": {"brush_color": [255, 255, 255], "pen_color": "#1a5a7a"},
 		"Connection": {"pen_color": [100, 100, 100], "straight": true },
 		"Transition": {"pen_color": [100, 100, 100]},
-		"Text" : {"pen_color": [100, 100, 100]  },
+		"Link": {"pen_color": [100, 100, 100]},
+		"Text" : {"pen_color": [140, 140, 140], "label_color": [20, 20, 20]   },
         "Requirement": { "brush_color": [250, 0, 0, 0], "pen_color": [250, 10, 0], "rounding": 0 }
     },
     "Midnight Dark": {
@@ -29,7 +31,8 @@
 		"Register": {"pen_color": "#1a5a7a", "brush_color": [255, 255, 255]},
 		"Connection": {"pen_color": [100, 100, 100], "straight": false },
 		"Transition": {"pen_color": [230, 255, 255]},
-		"Text" : {"pen_color": [255, 50, 50]  },
+		"Link": {"pen_color": [230, 255, 255]},
+		"Text" : {"pen_color": [255, 50, 50], "label_color": [20, 20, 20]   },
 		"Requirement": { "brush_color": [250, 0, 0, 0], "pen_color": [250, 10, 0], "rounding": 0 }
 	},
     "High Contrast": {
@@ -40,7 +43,8 @@
 		"Register": {"pen_color": "#1a5a7a", "brush_color": [255, 255, 255]},
 		"Connection": {"pen_color": [200, 255, 200], "straight": false},
 		"Transition": {"pen_color": [200, 200, 255]},
-		"Text" : {"pen_color": [255, 50, 50]  },
+		"Link": {"pen_color": [200, 200, 255]},
+		"Text" : {"pen_color": [255, 50, 50] , "label_color": [20, 20, 20]  },
         "Requirement": { "brush_color": [250, 0, 0, 0], "pen_color": [250, 10, 0], "rounding": 0 }
     },
 	"Modern": {
@@ -75,8 +79,12 @@
 		"Transition": {
 			"pen_color": [0, 180, 255]
 		},
+		"Link": {
+			"pen_color": [0, 180, 255]
+		},
 		"Text" : {
-			"pen_color": [0, 150, 30]  
+			"pen_color": [140, 140, 140]  ,
+			"label_color": [20, 20, 20] 
 		},
         "Requirement": { 
 			"brush_color": [250, 0, 0, 0], 

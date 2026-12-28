@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "edipro": {
+      "command": "python",
+      "args": [
+        "D:\\Dropbox\\Jordi\\Programacio\\EdiPro\\edipro_mcp.py"
+      ]
+    }
+  }
+}

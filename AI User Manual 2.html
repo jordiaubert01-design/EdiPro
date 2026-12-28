@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta http-equiv="content-type" content="text/html; charset=utf-8"/>
+	<title>EdiPro Specification &amp; Prompting Manual</title>
+	<meta name="generator" content="LibreOffice 26.8.1.1 (Windows)"/>
+	<meta name="created" content="00:00:00"/>
+	<meta name="changed" content="2026-11-01T11:54:18.558950600"/>
+	<meta name="" content=""/>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+	<style type="text/css">
+		h1 { line-height: 160%; margin-bottom: 0.79cm; border-top: none; border-bottom: 2.25pt solid #000000; border-left: none; border-right: none; padding-top: 0cm; padding-bottom: 0.26cm; padding-left: 0cm; padding-right: 0cm }
+		h1.cjk { font-family: "Segoe UI", "system-ui", "apple-system", sans-serif }
+		h1.ctl { font-family: "Segoe UI", "system-ui", "apple-system", sans-serif }
+		p { font-family: "Segoe UI", "system-ui", "apple-system", sans-serif; line-height: 160% }
+		h2 { line-height: 160%; margin-top: 0.93cm; border-top: none; border-bottom: 1px solid #000000; border-left: none; border-right: none; padding-top: 0cm; padding-bottom: 0.21cm; padding-left: 0cm; padding-right: 0cm }
+		h3 { line-height: 160%; margin-top: 0.66cm }
+		h4 { line-height: 160% }
+		pre { font-family: "Consolas", "Courier New", monospace; margin-left: 0.53cm; line-height: 160%; margin-right: 0.53cm; margin-top: 0.53cm; margin-bottom: 0.53cm; border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: none; padding-top: 0.4cm; padding-bottom: 0.4cm; padding-left: 0.4cm; padding-right: 0cm }
+		blockquote { font-family: "Segoe UI", "system-ui", "apple-system", sans-serif; font-style: italic; line-height: 160%; margin-left: 0.53cm; margin-right: 0.53cm; margin-top: 0.53cm; margin-bottom: 0.53cm; border-top: none; border-bottom: none; border-left: 3.00pt solid #000000; border-right: none; padding-top: 0cm; padding-bottom: 0cm; padding-left: 0.53cm; padding-right: 0cm }
+		code { color: #d63384; font-family: "Consolas", "Courier New", monospace }
+	</style>
+</head>
+<body lang="ca-ES" bgcolor="#ffffff" dir="ltr" style="border: none; padding: 0cm"><h1 class="western">
+EdiPro Specification and Prompting Manual</h1>
+<p><strong>Hierarchical Embedded Systems Modeling &amp; Code
+Generation Blueprint</strong></p>
+<p>This document defines the complete technical architecture,
+operational syntax, XML schema (<code>.xdi</code>), and behavioral
+semantics of the EdiPro Diagram Editor design suite. It is optimized
+for structural ingestion by advanced Large Language Models (such as
+Gemini or NotebookLM) to enable the automated synthesis, validation,
+and alteration of complex embedded system models.</p>
+<hr/>
+
+<h2>1. Architectural Overview &amp; Design Philosophy</h2>
+<p>EdiPro is a dual-paradigm, hierarchical system prototyping
+environment combining <strong>Data-Flow Data Networks</strong>
+(similar to Simulink) with nested <strong>Finite State Machine (FSM)
+Execution Arrays</strong> (similar to Stateflow). It targets
+low-level embedded deployments, safety-critical processing pipelines,
+and real-time operating systems (RTOS) like FreeRTOS.</p>
+<h3>Key Behavioral Axioms:</h3>
+<ul>
+	<li><p style="margin-bottom: 0cm"><strong>Strict Encapsulation:</strong>
+	A system is managed by a top-level <code>Root</code> node container.
+	Any structural subsystem block is modeled as a <code>Process</code>.
+		</p></li>
+	<li><p style="margin-bottom: 0cm"><strong>Hierarchy Nesting:</strong>
+	A <code>Process</code> can contain nested child <code>Process</code>
+	blocks (subsystems) or local <code>State</code> nodes (state machine
+	logic structures). 
+	</p></li>
+	<li><p style="margin-bottom: 0cm"><strong>Execution Ordering:</strong>
+	Execution within a <code>Process</code> follows an atomized pipeline
+	cycle: Data Read Phase → Continuous Processing Logic → Nested
+	Task Dispatches → FSM State Evaluation → Data Publish Phase. 
+	</p></li>
+	<li><p><strong>Decoupled Connectivity:</strong> Data flow between
+	peer subsystems is entirely decoupled. Inter-process dependencies
+	are handled via global data channels (<code>Wires</code> or <code>xQueues</code>)
+	mapping output ports to input ports. 
+	</p></li>
+</ul>
+<h2>2. XML Schema Specification (<code>.xdi</code>)</h2>
+<p>The underlying file layout format is standard, well-formed XML
+with a <code>.xdi</code> file extension. For an AI to generate or
+modify valid EdiPro models, it must comply with the schema
+definitions mapped below.</p>
+<h3>2.1 Base Schema Layout</h3>
+<pre><code>&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;</code>
+<code>&lt;xs:schema xmlns:xs=&quot;http://www.w3.org/2001/XMLSchema&quot; elementFormDefault=&quot;qualified&quot;&gt;</code>
+
+<code>  &lt;!-- Root Element --&gt;</code>
+<code>  &lt;xs:element name=&quot;EdiDiagram&quot;&gt;</code>
+<code>    &lt;xs:complexType&gt;</code>
+<code>      &lt;xs:sequence&gt;</code>
+<code>        &lt;xs:element name=&quot;Node&quot; type=&quot;ContainerNodeType&quot; /&gt;</code>
+<code>      &lt;/xs:sequence&gt;</code>
+<code>    &lt;/xs:complexType&gt;</code>
+<code>  &lt;/xs:element&gt;</code>
+
+<code>  &lt;!-- Common Metadata Attribute Type --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;AttributeType&quot;&gt;</code>
+<code>    &lt;xs:attribute name=&quot;name&quot; type=&quot;xs:string&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;value&quot; type=&quot;xs:string&quot; use=&quot;optional&quot; default=&quot;&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>  &lt;!-- Base Common Bounds Group --&gt;</code>
+<code>  &lt;xs:attributeGroup name=&quot;BoundsGroup&quot;&gt;</code>
+<code>    &lt;xs:attribute name=&quot;id&quot; type=&quot;xs:string&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;label&quot; type=&quot;xs:string&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;x&quot; type=&quot;xs:integer&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;y&quot; type=&quot;xs:integer&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;w&quot; type=&quot;xs:integer&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;h&quot; type=&quot;xs:integer&quot; use=&quot;required&quot; /&gt;</code>
+<code>  &lt;/xs:attributeGroup&gt;</code>
+
+<code>  &lt;!-- Connection Link --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;ConnectionType&quot;&gt;</code>
+<code>    &lt;xs:attribute name=&quot;start_id&quot; type=&quot;xs:string&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;end_id&quot; type=&quot;xs:string&quot; use=&quot;required&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>  &lt;!-- Transition Vector --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;TransitionType&quot;&gt;</code>
+<code>    &lt;xs:sequence&gt;</code>
+<code>      &lt;xs:element name=&quot;Condition&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Action&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>    &lt;/xs:sequence&gt;</code>
+<code>    &lt;xs:attribute name=&quot;start_id&quot; type=&quot;xs:string&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;end_id&quot; type=&quot;xs:string&quot; use=&quot;required&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;label&quot; type=&quot;xs:string&quot; use=&quot;optional&quot; default=&quot;&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;x&quot; type=&quot;xs:integer&quot; use=&quot;optional&quot; default=&quot;100&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;y&quot; type=&quot;xs:integer&quot; use=&quot;optional&quot; default=&quot;100&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>  &lt;!-- Port Definition --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;PortType&quot;&gt;</code>
+<code>    &lt;xs:sequence&gt;</code>
+<code>      &lt;xs:element name=&quot;Description&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Attribute&quot; type=&quot;AttributeType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>    &lt;/xs:sequence&gt;</code>
+<code>    &lt;xs:attributeGroup ref=&quot;BoundsGroup&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;direction&quot; use=&quot;required&quot;&gt;</code>
+<code>      &lt;xs:simpleType&gt;</code>
+<code>        &lt;xs:restriction base=&quot;xs:string&quot;&gt;</code>
+<code>          &lt;xs:enumeration value=&quot;IN&quot; /&gt;</code>
+<code>          &lt;xs:enumeration value=&quot;OUT&quot; /&gt;</code>
+<code>        &lt;/xs:restriction&gt;</code>
+<code>      &lt;/xs:simpleType&gt;</code>
+<code>    &lt;/xs:attribute&gt;</code>
+<code>    &lt;xs:attribute name=&quot;class&quot; type=&quot;xs:string&quot; use=&quot;optional&quot; default=&quot;int&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;value&quot; type=&quot;xs:string&quot; use=&quot;optional&quot; default=&quot;0&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>  &lt;!-- Register Definition --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;RegisterType&quot;&gt;</code>
+<code>    &lt;xs:sequence&gt;</code>
+<code>      &lt;xs:element name=&quot;Description&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Attribute&quot; type=&quot;AttributeType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>    &lt;/xs:sequence&gt;</code>
+<code>    &lt;xs:attributeGroup ref=&quot;BoundsGroup&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;class&quot; type=&quot;xs:string&quot; use=&quot;optional&quot; default=&quot;int&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;value&quot; type=&quot;xs:string&quot; use=&quot;optional&quot; default=&quot;0&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>  &lt;!-- Text Note --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;TextType&quot;&gt;</code>
+<code>    &lt;xs:sequence&gt;</code>
+<code>      &lt;xs:element name=&quot;Description&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Attribute&quot; type=&quot;AttributeType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>    &lt;/xs:sequence&gt;</code>
+<code>    &lt;xs:attributeGroup ref=&quot;BoundsGroup&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>  &lt;!-- State Component --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;StateType&quot;&gt;</code>
+<code>    &lt;xs:sequence&gt;</code>
+<code>      &lt;xs:element name=&quot;Description&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Action&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;InitAction&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Attribute&quot; type=&quot;AttributeType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;State&quot; type=&quot;StateType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Transition&quot; type=&quot;TransitionType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>    &lt;/xs:sequence&gt;</code>
+<code>    &lt;xs:attributeGroup ref=&quot;BoundsGroup&quot; /&gt;</code>
+<code>    &lt;xs:attribute name=&quot;initial&quot; use=&quot;optional&quot; default=&quot;0&quot;&gt;</code>
+<code>      &lt;xs:simpleType&gt;</code>
+<code>        &lt;xs:restriction base=&quot;xs:string&quot;&gt;</code>
+<code>          &lt;xs:enumeration value=&quot;0&quot; /&gt;</code>
+<code>          &lt;xs:enumeration value=&quot;1&quot; /&gt;</code>
+<code>        &lt;/xs:restriction&gt;</code>
+<code>      &lt;/xs:simpleType&gt;</code>
+<code>    &lt;/xs:attribute&gt;</code>
+<code>    &lt;xs:attribute name=&quot;init_action&quot; type=&quot;xs:string&quot; use=&quot;optional&quot; default=&quot;&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>  &lt;!-- Process Component --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;ProcessType&quot;&gt;</code>
+<code>    &lt;xs:sequence&gt;</code>
+<code>      &lt;xs:element name=&quot;Description&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Action&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Attribute&quot; type=&quot;AttributeType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Process&quot; type=&quot;ProcessType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;State&quot; type=&quot;StateType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Port&quot; type=&quot;PortType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Register&quot; type=&quot;RegisterType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Text&quot; type=&quot;TextType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Transition&quot; type=&quot;TransitionType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Connection&quot; type=&quot;ConnectionType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>    &lt;/xs:sequence&gt;</code>
+<code>    &lt;xs:attributeGroup ref=&quot;BoundsGroup&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>  &lt;!-- Container Node Type (Root Layer) --&gt;</code>
+<code>  &lt;xs:complexType name=&quot;ContainerNodeType&quot;&gt;</code>
+<code>    &lt;xs:sequence&gt;</code>
+<code>      &lt;xs:element name=&quot;Description&quot; type=&quot;xs:string&quot; minOccurs=&quot;0&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Attribute&quot; type=&quot;AttributeType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Process&quot; type=&quot;ProcessType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;State&quot; type=&quot;StateType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Port&quot; type=&quot;PortType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Register&quot; type=&quot;RegisterType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Text&quot; type=&quot;TextType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Transition&quot; type=&quot;TransitionType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>      &lt;xs:element name=&quot;Connection&quot; type=&quot;ConnectionType&quot; minOccurs=&quot;0&quot; maxOccurs=&quot;unbounded&quot; /&gt;</code>
+<code>    &lt;/xs:sequence&gt;</code>
+<code>    &lt;xs:attributeGroup ref=&quot;BoundsGroup&quot; /&gt;</code>
+<code>  &lt;/xs:complexType&gt;</code>
+
+<code>&lt;/xs:schema&gt;</code></pre><h3>
+2.2 Component Element Glossary</h3>
+<h4>A. <code>&lt;Process&gt;</code></h4>
+<p>Represents a structural subsystem or concurrent task unit.</p>
+<ul>
+	<li><p style="margin-bottom: 0cm"><strong>Attributes:</strong> <code>id</code>
+	(UUIDv4), <code>label</code> (alphanumeric string), <code>x</code>,
+	<code>y</code>, <code>w</code>, <code>h</code> (integers defining
+	bounds on canvas layout grids). 
+	</p></li>
+	<li><p style="margin-bottom: 0cm"><strong>Inner Fields:</strong> 
+	</p>
+	<ul>
+		<li><p style="margin-bottom: 0cm"><code>&lt;Description&gt;</code>:
+		Documentation string used by the HTML report generator. 
+		</p></li>
+		<li><p><code>&lt;Action&gt;</code>: Raw C/C++ string statements
+		executed continuously during the step phase. 
+		</p></li>
+	</ul>
+</ul>
+<h4>B. <code>&lt;State&gt;</code></h4>
+<p>Represents an individual discrete configuration within a finite
+state machine.</p>
+<ul>
+	<li><p style="margin-bottom: 0cm"><strong>Attributes:</strong> <code>id</code>
+	(UUIDv4), <code>label</code> (string), <code>x</code>, <code>y</code>,
+	<code>w</code>, <code>h</code> (integers), <code>initial</code> (<code>&quot;1&quot;</code>
+	if the FSM enters here first, else <code>&quot;0&quot;</code>),
+	<code>init_action</code> (optional string code block executed
+	exactly once on system startup). 
+	</p></li>
+	<li><p style="margin-bottom: 0cm"><strong>Inner Fields:</strong> 
+	</p>
+	<ul>
+		<li><p style="margin-bottom: 0cm"><code>&lt;Description&gt;</code>:
+		Documentation detailing state context. 
+		</p></li>
+		<li><p><code>&lt;Action&gt;</code>: Target operations executed
+		sequentially while this state remains active. 
+		</p></li>
+	</ul>
+</ul>
+<h4>C. <code>&lt;Port&gt;</code></h4>
+<p>Defines a subsystem interface boundary element.</p>
+<ul>
+	<li><p><strong>Attributes:</strong> <code>id</code> (UUIDv4), <code>label</code>
+	(string), <code>x</code>, <code>y</code>, <code>w</code>, <code>h</code>
+	(integers), <code>direction</code> (<code>&quot;IN&quot;</code> or
+	<code>&quot;OUT&quot;</code>), <code>class</code> (C++ variable data
+	type, e.g., <code>int</code>, <code>double</code>, <code>bool</code>,
+	<code>string</code>), <code>value</code> (initial configuration
+	number). 
+	</p></li>
+</ul>
+<h4>D. <code>&lt;Register&gt;</code></h4>
+<p>Internal local storage or tracking variable bounded inside a
+process scope layer.</p>
+<ul>
+	<li><p><strong>Attributes:</strong> <code>id</code>, <code>label</code>,
+	<code>x</code>, <code>y</code>, <code>w</code>, <code>h</code>,
+	<code>class</code>, <code>value</code>. 
+	</p></li>
+</ul>
+<h4>E. <code>&lt;Transition&gt;</code></h4>
+<p>Defines a state machine transition vector. It must be placed
+inside the process containing the target states.</p>
+<ul>
+	<li><p><strong>Attributes:</strong> <code>start_id</code> (source
+	state UUID), <code>end_id</code> (target state UUID), <code>label</code>
+	(descriptive string), <code>condition</code> (C-compliant boolean
+	evaluation expression), <code>action</code> (code executed during
+	the transition path), <code>x</code>, <code>y</code> (pivot handle
+	locations). 
+	</p></li>
+</ul>
+<h4>F. <code>&lt;Connection&gt;</code></h4>
+<p>Traces a routing link wire connecting peer components. It must
+live in the parent process enclosing the connections.</p>
+<ul>
+	<li><p><strong>Attributes:</strong> <code>start_id</code> (source
+	Port/Register UUID), <code>end_id</code> (target Port/Register
+	UUID). &nbsp; &nbsp; &nbsp; &nbsp; 
+	</p></li>
+</ul>
+<p><br/>
+<br/>
+
+</p>
+<h2>Calc</h2>
+<ul>
+	<ul>
+		<li style="display: block"><p style="line-height: 160%"><font face="Segoe UI, system-ui, apple-system, sans-serif">Calc
+		is activated with the menú option View → Show Calc (Ctrl+A) </font>
+		</p>
+		<p style="line-height: 160%"><font face="Segoe UI, system-ui, apple-system, sans-serif">It
+		performs a real time calculation of a certain formula. Examples:</font></p></li>
+		<li><p style="line-height: 160%"><font face="Segoe UI, system-ui, apple-system, sans-serif">4</font></p></li>
+		<li><p style="line-height: 160%"><font face="Segoe UI, system-ui, apple-system, sans-serif">4+2</font></p></li>
+		<li><p style="line-height: 160%"><font face="Segoe UI, system-ui, apple-system, sans-serif">sum(CHILDREN())</font></p></li>
+		<li><p style="line-height: 160%"><font face="Segoe UI, system-ui, apple-system, sans-serif">count(CHILDREN())</font></p></li>
+	</ul>
+</ul>
+<p><br/>
+<br/>
+
+</p>
+<ul>
+	<ul>
+		<li><h2>5. Modeling Reference Examples</h2>
+		<ul>
+			<li style="display: block"><h3>5.1 Example A: Core LED Blinking
+			System</h3></li>
+		</ul>
+	</ul>
+	<p>This configuration implements a periodic square-wave signal
+	generator operating an external LED module interface pin.</p>
+	<ul>
+		<li><p style="margin-bottom: 0cm"><strong>Inputs:</strong> None. 
+		</p></li>
+		<li><p style="margin-bottom: 0cm"><strong>Outputs:</strong> <code>led_pin</code>
+		(Boolean tracking state output). 
+		</p></li>
+		<li><p style="margin-bottom: 0cm"><strong>States:</strong> <code>LED_OFF</code>
+		(writes <code>led_pin = false;</code>), <code>LED_ON</code> (writes
+		<code>led_pin = true;</code>). 
+		</p></li>
+		<li><p><strong>Timing Dynamics:</strong> Transitions check the
+		localized system execution instance tracker <code>T</code> against
+		fixed microsecond boundaries. 
+		</p></li>
+	</ul>
+	<pre><code>&lt;?xml version=&quot;1.0&quot; ?&gt;</code>
+<code>&lt;EdiDiagram&gt;</code>
+<code>  &lt;Node id=&quot;root-system-000&quot; label=&quot;Root&quot; x=&quot;0&quot; y=&quot;0&quot; w=&quot;800&quot; h=&quot;600&quot;&gt;</code>
+<code>    &lt;Description&gt;Automated LED Blinker Control Profile&lt;/Description&gt;</code>
+<code>    &lt;Attribute name=&quot;Coder&quot; value=&quot;EdiCoderMultiFile.py&quot; /&gt;</code>
+<code>    </code>
+<code>    &lt;Process id=&quot;proc-led-ctrl-999&quot; label=&quot;Blinker&quot; x=&quot;50&quot; y=&quot;50&quot; w=&quot;400&quot; h=&quot;300&quot;&gt;</code>
+<code>      &lt;Description&gt;Performs periodic hardware state updates&lt;/Description&gt;</code>
+<code>      &lt;Action&gt;&lt;/Action&gt;</code>
+<code>      </code>
+<code>      &lt;!-- Interface Definition --&gt;</code>
+<code>      &lt;Port id=&quot;port-led-out-001&quot; label=&quot;led_pin&quot; direction=&quot;OUT&quot; class=&quot;bool&quot; value=&quot;0&quot; x=&quot;440&quot; y=&quot;150&quot; w=&quot;30&quot; h=&quot;15&quot; /&gt;</code>
+<code>      </code>
+<code>      &lt;!-- Behavioral Machine Control Model --&gt;</code>
+<code>      &lt;State id=&quot;state-off-001&quot; label=&quot;LED_OFF&quot; initial=&quot;1&quot; init_action=&quot;led_pin = false;&quot; x=&quot;80&quot; y=&quot;100&quot; w=&quot;120&quot; h=&quot;60&quot;&gt;</code>
+<code>        &lt;Description&gt;De-asserts driver trace current&lt;/Description&gt;</code>
+<code>        &lt;Action&gt;led_pin = false;&lt;/Action&gt;</code>
+<code>      &lt;/State&gt;</code>
+<code>      </code>
+<code>      &lt;State id=&quot;state-on-002&quot; label=&quot;LED_ON&quot; initial=&quot;0&quot; init_action=&quot;&quot; x=&quot;260&quot; y=&quot;100&quot; w=&quot;120&quot; h=&quot;60&quot;&gt;</code>
+<code>        &lt;Description&gt;Asserts system forward voltage bias&lt;/Description&gt;</code>
+<code>        &lt;Action&gt;led_pin = true;&lt;/Action&gt;</code>
+<code>      &lt;/State&gt;</code>
+<code>      </code>
+<code>      &lt;!-- FSM Inter-State Transitions --&gt;</code>
+<code>      &lt;Transition start_id=&quot;state-off-001&quot; end_id=&quot;state-on-002&quot; label=&quot;timeout_off&quot; condition=&quot;Blinker_T &gt;= 500&quot; action=&quot;&quot; x=&quot;190&quot; y=&quot;80&quot; /&gt;</code>
+<code>      &lt;Transition start_id=&quot;state-on-002&quot; end_id=&quot;state-off-001&quot; label=&quot;timeout_on&quot; condition=&quot;Blinker_T &gt;= 500&quot; action=&quot;&quot; x=&quot;190&quot; y=&quot;140&quot; /&gt;</code>
+<code>    &lt;/Process&gt;</code>
+<code>  &lt;/Node&gt;</code>
+<code>&lt;/EdiDiagram&gt;</code></pre>
+	<ul>
+		<ul>
+			<li style="display: block"><h3>5.2 Example B: Hierarchical MP3
+			Media Player System</h3></li>
+		</ul>
+	</ul>
+	<p>This model demonstrates hierarchy and concurrency. It consists of
+	an interface tracking block (<code>ButtonDebouncer</code>)
+	communicating with a nested control kernel (<code>AudioEngine</code>)
+	via system routing trace networks.</p>
+	<pre><code>&lt;?xml version=&quot;1.0&quot; ?&gt;</code>
+<code>&lt;EdiDiagram&gt;</code>
+<code>  &lt;Node id=&quot;mp3-root-000&quot; label=&quot;MP3_Player&quot; x=&quot;0&quot; y=&quot;0&quot; w=&quot;1200&quot; h=&quot;800&quot;&gt;</code>
+<code>    &lt;Description&gt;Multi-module Hierarchical Audio Deck Framework&lt;/Description&gt;</code>
+<code>    &lt;Attribute name=&quot;Coder&quot; value=&quot;EdiCoderMultiFile.py&quot; /&gt;</code>
+<code>    </code>
+<code>    &lt;!-- Top-Level System Infrastructure Components --&gt;</code>
+<code>    &lt;Port id=&quot;sys-p-in&quot; label=&quot;raw_input&quot; direction=&quot;IN&quot; class=&quot;int&quot; value=&quot;0&quot; x=&quot;10&quot; y=&quot;100&quot; w=&quot;30&quot; h=&quot;15&quot; /&gt;</code>
+
+<code>    &lt;!-- Subsystem Node Module 1: Input Debouncer Core --&gt;</code>
+<code>    &lt;Process id=&quot;proc-debouncer&quot; label=&quot;ButtonDebouncer&quot; x=&quot;100&quot; y=&quot;80&quot; w=&quot;250&quot; h=&quot;150&quot;&gt;</code>
+<code>      &lt;Description&gt;Filters mechanical bouncing from physical tactile buttons&lt;/Description&gt;</code>
+<code>      &lt;Action&gt;&lt;/Action&gt;</code>
+<code>      &lt;Port id=&quot;deb-p-in&quot; label=&quot;raw_input&quot; direction=&quot;IN&quot; class=&quot;int&quot; value=&quot;0&quot; x=&quot;90&quot; y=&quot;120&quot; w=&quot;30&quot; h=&quot;15&quot; /&gt;</code>
+<code>      &lt;Port id=&quot;deb-p-out&quot; label=&quot;debounced_o&quot; direction=&quot;OUT&quot; class=&quot;int&quot; value=&quot;0&quot; x=&quot;360&quot; y=&quot;120&quot; w=&quot;30&quot; h=&quot;15&quot; /&gt;</code>
+<code>      </code>
+<code>      &lt;State id=&quot;deb-s-idle&quot; label=&quot;WAIT_PRESS&quot; initial=&quot;1&quot; x=&quot;20&quot; y=&quot;40&quot; w=&quot;80&quot; h=&quot;50&quot;&gt;</code>
+<code>        &lt;Action&gt;debounced_o = 0;&lt;/Action&gt;</code>
+<code>      &lt;/State&gt;</code>
+<code>    &lt;/Process&gt;</code>
+
+<code>    &lt;!-- Subsystem Node Module 2: Hierarchical Audio Controller Kernel --&gt;</code>
+<code>    &lt;Process id=&quot;proc-audio&quot; label=&quot;AudioEngine&quot; x=&quot;500&quot; y=&quot;80&quot; w=&quot;450&quot; h=&quot;400&quot;&gt;</code>
+<code>      &lt;Description&gt;Orchestrates media streaming codecs and state pipelines&lt;/Description&gt;</code>
+<code>      &lt;Action&gt;&lt;/Action&gt;</code>
+<code>      &lt;Port id=&quot;aud-p-in&quot; label=&quot;cmd_in&quot; direction=&quot;IN&quot; class=&quot;int&quot; value=&quot;0&quot; x=&quot;490&quot; y=&quot;120&quot; w=&quot;30&quot; h=&quot;15&quot; /&gt;</code>
+<code>      </code>
+<code>      &lt;!-- Primary FSM Logic Layer --&gt;</code>
+<code>      &lt;State id=&quot;aud-s-idle&quot; label=&quot;IDLE&quot; initial=&quot;1&quot; x=&quot;40&quot; y=&quot;60&quot; w=&quot;100&quot; h=&quot;60&quot;&gt;</code>
+<code>        &lt;Action&gt;stop_codec();&lt;/Action&gt;</code>
+<code>      &lt;/State&gt;</code>
+<code>      </code>
+<code>      &lt;State id=&quot;aud-s-play&quot; label=&quot;PLAYBACK&quot; initial=&quot;0&quot; x=&quot;220&quot; y=&quot;60&quot; w=&quot;200&quot; h=&quot;250&quot;&gt;</code>
+<code>        &lt;Action&gt;run_amplifier();&lt;/Action&gt;</code>
+<code>        </code>
+<code>        &lt;!-- NESTED STATE MACHINE ARRAY: Deep execution layers inside PLAYBACK state --&gt;</code>
+<code>        &lt;State id=&quot;nest-s-decode&quot; label=&quot;DECODE&quot; initial=&quot;1&quot; x=&quot;240&quot; y=&quot;100&quot; w=&quot;70&quot; h=&quot;40&quot;&gt;</code>
+<code>          &lt;Action&gt;fill_buffer();&lt;/Action&gt;</code>
+<code>        &lt;/State&gt;</code>
+<code>        &lt;State id=&quot;nest-s-stream&quot; label=&quot;STREAM&quot; initial=&quot;0&quot; x=&quot;330&quot; y=&quot;100&quot; w=&quot;70&quot; h=&quot;40&quot;&gt;</code>
+<code>          &lt;Action&gt;shuttle_dma();&lt;/Action&gt;</code>
+<code>        &lt;/State&gt;</code>
+<code>        &lt;Transition start_id=&quot;nest-s-decode&quot; end_id=&quot;nest-s-stream&quot; label=&quot;buf_ready&quot; condition=&quot;buffer_full == true&quot; action=&quot;&quot; x=&quot;310&quot; y=&quot;90&quot; /&gt;</code>
+<code>        &lt;Transition start_id=&quot;nest-s-stream&quot; end_id=&quot;nest-s-decode&quot; label=&quot;buf_empty&quot; condition=&quot;buffer_low == true&quot; action=&quot;&quot; x=&quot;310&quot; y=&quot;130&quot; /&gt;</code>
+<code>      &lt;/State&gt;</code>
+<code>      </code>
+<code>      &lt;!-- Main Kernel Transitions --&gt;</code>
+<code>      &lt;Transition start_id=&quot;aud-s-idle&quot; end_id=&quot;aud-s-play&quot; label=&quot;play_cmd&quot; condition=&quot;cmd_in == 1&quot; action=&quot;init_decoder();&quot; x=&quot;180&quot; y=&quot;50&quot; /&gt;</code>
+<code>      &lt;Transition start_id=&quot;aud-s-play&quot; end_id=&quot;aud-s-idle&quot; label=&quot;stop_cmd&quot; condition=&quot;cmd_in == 2&quot; action=&quot;&quot; x=&quot;180&quot; y=&quot;150&quot; /&gt;</code>
+<code>    &lt;/Process&gt;</code>
+
+<code>    &lt;!-- Global Cross-Subsystem Wire Connections --&gt;</code>
+<code>    &lt;Connection start_id=&quot;sys-p-in&quot; end_id=&quot;deb-p-in&quot; /&gt;</code>
+<code>    &lt;Connection start_id=&quot;deb-p-out&quot; end_id=&quot;aud-p-in&quot; /&gt;</code>
+<code>    </code>
+<code>  &lt;/Node&gt;</code>
+<code>&lt;/EdiDiagram&gt;</code></pre>
+	<ul>
+		<li style="display: block"><h2>6. AI Prompting Instructions</h2></li>
+	</ul>
+	<p>When instructing an AI to generate or modify an EdiPro system
+	file, use the following template to guarantee standard format
+	compliance:</p>
+	<blockquote><strong>Prompt Template for AI Generation:</strong><br/>
+&quot;Act
+	as an expert embedded system systems architect specialized in the
+	<strong>EdiPro Diagram Specification</strong>.<br/>
+Generate a
+	complete, structurally sound <code>.xdi</code> XML code layout
+	matching the following functional parameters:<br/>
+* <strong>Subsystem
+	Modules:</strong> [Define list of processes, internal registers, and
+	boundary interface ports with C++ data classes].<br/>
+* <strong>FSM
+	Model Sequence:</strong> [Provide state labels, actions,
+	initialization configurations, and conditions].<br/>
+* <strong>Routing
+	Connectivity:</strong> [Map explicitly which output ports connect to
+	corresponding inputs].<br/>
+<br/>
+<strong>Strict Output
+	Guidelines:</strong><br/>
+1. Ensure all elements use valid UUIDv4
+	strings for their <code>id</code>, <code>start_id</code>, and <code>end_id</code>
+	reference links to keep routing networks intact.<br/>
+2. Ensure
+	nested states are placed directly within their respective parent
+	<code>&lt;State&gt;</code> block context layers to ensure correct
+	recursive compilation.<br/>
+3. Do not include conversational
+	markdown text wrappers or explanations. Return exclusively the
+	clean, raw XML block contents encapsulated inside an <code>&lt;EdiDiagram&gt;</code>
+	root element.&quot; 
+	</blockquote></li>
+</ul>
+</body>
+</html>

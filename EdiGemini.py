@@ -4,8 +4,8 @@ import xml.etree.ElementTree as ET
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTextBrowser, 
                              QLineEdit, QPushButton, QLabel, QMessageBox)
 from PyQt6.QtCore import QThread, pyqtSignal
-#from google import genai
-#from google.genai import types
+from google import genai
+from google.genai import types
 
 class genai_fake:
     
@@ -36,7 +36,7 @@ class GeminiWorker(QThread):
                 self.error_occurred.emit("Gemini API Key is missing.")
                 return
 
-            client = genai_fake.Client(api_key=self.api_key)
+            client = genai.Client(api_key=self.api_key)
             
             sys_instruct = (
                 "You are an AI assistant for the EdiPro diagram editor. "
@@ -60,7 +60,6 @@ class GeminiWorker(QThread):
 
         except Exception as e:
             self.error_occurred.emit(str(e))
-
 
 class GeminiPanel(QWidget):
     def __init__(self, main_window):
@@ -110,28 +109,10 @@ class GeminiPanel(QWidget):
         return "\n".join(context)
 
     def send_message(self):
+        api_key = "AlzaSyBa4TRc2ZZji7-acshysgPI-s-MgLjjW44"
         prompt = self.input_field.text().strip()
         if not prompt:
             return
-
-        # --- NEW: Retrieve and validate API Key from Preferences ---
-        api_key = self.main_window.prefs.data.get("GeminiAPIKey", "")
-        if not api_key:
-            # Pop up an input dialog asking for the key if it's missing
-            api_key, ok = QInputDialog.getText(
-                self, 
-                "Gemini API Key Required", 
-                "Please enter your Gemini API Key to use the AI Builder:", 
-                QLineEdit.EchoMode.Password
-            )
-            if ok and api_key.strip():
-                api_key = api_key.strip()
-                # Save it back to edipro.json
-                self.main_window.prefs.data["GeminiAPIKey"] = api_key
-                self.main_window.prefs.save()
-            else:
-                self.chat_display.append("<font color='red'><b>Error:</b> API Key is required to use Gemini.</font><hr>")
-                return
 
         self.chat_display.append(f"<b style='color:#2563eb;'>You:</b> {prompt}<br>")
         self.input_field.clear()
@@ -190,3 +171,26 @@ class GeminiPanel(QWidget):
         except Exception as e:
             QMessageBox.critical(self, "XML Application Error", f"Could not parse Gemini XML:\n{e}")
 
+
+
+if __name__ == "__main__":
+    import sys
+    from PyQt6.QtWidgets import QApplication, QMainWindow
+
+    class MainWindow(QMainWindow):
+        def __init__(self):
+            super().__init__()
+            self.canvas = type('Canvas', (object,), {'active_list': [], 'save_snapshot': lambda: None, 'update': lambda: None, 'current_parent': None})()
+            self.prefs = type('Prefs', (object,), {'data': {}, 'save': lambda: None})()
+            self.parse_recursive = lambda xml_element, parent: []  # Placeholder for actual parsing logic
+            self.populate_diagram_tree = lambda: None  # Placeholder for actual tree population logic
+
+            self.gemini_panel = GeminiPanel(self)
+            self.setCentralWidget(self.gemini_panel)
+            self.setWindowTitle("EdiPro with Gemini AI Builder")
+            self.resize(800, 600)
+
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec())

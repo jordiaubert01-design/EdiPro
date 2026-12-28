@@ -24,7 +24,6 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from PyQt6.QtCore import QThread, pyqtSignal
 
 #----- ISSUES
-#TODO Links must be deleted when start or end nodes are deleted, otherwise they will point to non-existing nodes
 #TODO Copy+paste of links does not work, because the copied link is not a deep copy, and when you delete the original, the copied link is also deleted. Solution: use copy.deepcopy() when copying objects
 
 #------ NEW FEATURES
@@ -34,6 +33,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #TODO Limit Undo stack to 100 actions, to avoid memory issues
 #TODO Use Description field in SVGNode to store svg data, so that the drawing can be modified
 #TODO Optimization: selection, cut, paste, etc, of Links+Connections+Transitions should be done altogether using the parent class Relation
+#TODO Botó per a poder amagar/mostrar les actions de les transicions. (pex. si vols per exemple primer veure la lògica general)
 
 #-----DONE
 #TODO When exported to HTML, export minatures as well
@@ -73,6 +73,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #TODO Warning in console: "QPainter::end: Painter not active, aborted" appears when when resizing requirements
 #TODO Align and distribute features
 #TODO Improve Treeview: Filter by object type
+#TODO Links must be deleted when start or end nodes are deleted, otherwise they will point to non-existing nodes
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
@@ -2304,7 +2305,7 @@ class DrawingCanvas(QWidget):
             for i in sorted(set(self.selected_indices), reverse=True):
                 if i < len(self.active_list):
                     removed = self.active_list.pop(i)
-                    # Clean up orphaned transitions and connections referencing removed node
+                    # Clean up orphaned transitions and connections and links referencing removed node
                     if self.current_parent:
                         self.current_parent.transitions = [
                             t for t in self.current_parent.transitions 
@@ -2314,6 +2315,10 @@ class DrawingCanvas(QWidget):
                         self.current_parent.connections = [
                             c for c in self.current_parent.connections 
                             if c.start_id not in ids_to_delete and c.end_id not in ids_to_delete
+                        ]
+                        self.current_parent.links = [
+                            l for l in self.current_parent.links 
+                            if l.start_id not in ids_to_delete and l.end_id not in ids_to_delete
                         ]
             self.selected_indices.clear()
 
@@ -3085,6 +3090,8 @@ class MainWindow(QMainWindow):
                 child_item.setData(child, Qt.ItemDataRole.UserRole)
                 child_item.setEditable(False)
                 parent_item.appendRow(child_item)
+            else:
+                child_item = parent_item  # Skip adding this child to the tree
 
             # Recurse for nested subsystems/states
             if hasattr(child, 'children') and child.children:

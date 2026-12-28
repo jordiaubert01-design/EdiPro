@@ -15,9 +15,9 @@ del EdiPro.zip
 cd .\dist\EdiPro
 7z a ..\..\EdiPro.zip *
 cd ..\..
-7z a EdiPro.zip EdiCoder.py EdiCoderRTOS.py EdiCoderSCL.py diagram.xdi ./libs/ EdiPro.xsd themes.json EdiPro.json license.txt "AI User Manual.html" .\svg 
+7z a EdiPro.zip EdiCoder.py EdiCoderRTOS.py EdiCoderSCL.py EdiCoderPython.py diagram.xdi ./libs/ EdiPro.xsd themes.json EdiPro.json license.txt "AI User Manual.html" .\svg 
 
 :: MOVE TO DROPBOX PUBLIC FOLDER
-copy EdiPro.zip ..\..\..\Public\Idneo
+::copy EdiPro.zip ..\..\..\Public\Idneo
 
 pause
