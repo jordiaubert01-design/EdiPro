@@ -26,8 +26,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #----- ISSUES
 
 #------ NEW FEATURES
-#TODO In miniature, wire input_and output ports from the bounding box position
-#TODO Optimization: selection, cut, paste, etc, of Links+Connections+Transitions should be done altogether using the parent class Relation
+#TODO When showing miniature: wire input_and output ports from the bounding box position, instead from the actual position of the ports, so that miniature is more compact
 
 #-----DONE
 #DONE When exported to HTML, export minatures as well
@@ -75,6 +74,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #DONE Option to show State machines more compact, that toggles Show/Hide actions in transitions and states, to reduce clutter in complex diagrams
 #DONE Improve the Path/Breadcrumb helper, by making it clickable. All parent items must be underlined, and when clicked they should navigate to that parent node
 #DONE Limit Undo stack to 500 actions, to avoid memory issues
+#DONE Optimization: selection, cut, paste, etc, of Links+Connections+Transitions should be done altogether using the parent class Relation
 
 HANDLE_SIZE = 6.0
 STEP_MOVE = 10
@@ -118,6 +118,17 @@ class ec:
             self.calculator = "1"
             self.n_type="Node"
             self.icon="."
+
+        def iter_relations(self, relation_type=None):
+            for relation in self.transitions:
+                if relation_type is None or isinstance(relation, relation_type):
+                    yield relation
+            for relation in self.connections:
+                if relation_type is None or isinstance(relation, relation_type):
+                    yield relation
+            for relation in self.links:
+                if relation_type is None or isinstance(relation, relation_type):
+                    yield relation
 
         def get_handles(self, size):
             """Calculates the 4 corner handles for resizing."""
@@ -433,6 +444,8 @@ class ec:
             painter.restore()
 
     class Relation:
+        parent_collection = None
+
         def __init__(self, start_id, end_id, parent):
             self.start_id = start_id
             self.end_id = end_id
@@ -440,7 +453,19 @@ class ec:
             self.parent = parent
             self.icon= "-"
 
+        def add_to_parent(self, parent=None):
+            if parent is not None:
+                self.parent = parent
+            getattr(self.parent, self.parent_collection).append(self)
+
+        def remove_from_parent(self):
+            relation_list = getattr(self.parent, self.parent_collection)
+            if self in relation_list:
+                relation_list.remove(self)
+
     class Transition(Relation):
+        parent_collection = "transitions"
+
         def __init__(self, start_id, end_id, label, parent, condition="condition", action="action()"):
             super().__init__(start_id, end_id, parent)
             self.pivot_point = QPointF(100,100)
@@ -450,6 +475,8 @@ class ec:
             self.icon= "💱"
 
     class Link(Relation):
+        parent_collection = "links"
+
         def __init__(self, start_id, end_id, label, parent):
             super().__init__(start_id, end_id, parent)
             self.pivot_point = QPointF(100,100)
@@ -457,6 +484,8 @@ class ec:
             self.icon = "🔗"
 
     class Connection(Relation):
+        parent_collection = "connections"
+
         def __init__(self, start_id, end_id, parent):
             super().__init__(start_id, end_id, parent)
             self.icon= "🔗"
@@ -1095,21 +1124,15 @@ class DrawingCanvas(QWidget):
         
         #self.selected_node_index = None  #TODO Remove this one when multiple selection is working
         self.selected_indices = []       # List of selected node indices
-        self.selected_transitions = []   # List of selected Transition objects 
-        self.selected_connections = []   # List of selected Connection objects   
-        self.selected_links = []         # List of selected Link objects
+        self.selected_relations = []
         self.selected_node_index = None
-        self.selected_transition = None
-        self.selected_connection = None
-        self.selected_link = None
         self.last_drag_pos = QPointF(0.0, 0.0)
 
         self.is_selecting_box = False
         self.selection_rect_start = QPointF(0, 0)
         self.selection_rect_current = QPointF(0, 0)
         self.initial_box_indices = []
-        self.initial_box_transitions = []
-        self.initial_box_connections = []
+        self.initial_box_relations = []
 
         self.is_dragging = False
         self.is_resizing = False
@@ -1169,22 +1192,29 @@ class DrawingCanvas(QWidget):
         self.update()
 
     def clear_selections(self):
-        """Clears all selection state across nodes, transitions, and connections."""
+        """Clears all node and relation selection state."""
         self.selected_indices.clear()
-        self.selected_transitions.clear()
-        self.selected_connections.clear()
-        self.selected_links.clear()
+        self.selected_relations.clear()
         self.selected_node_index = None
-        self.selected_transition = None
-        self.selected_connection = None
-        self.selected_link = None
 
     def sync_primary_selections(self):
-        """Syncs legacy single-item references to the last clicked element in multi-selection lists."""
+        """Updates the primary node from the multi-selection list."""
         self.selected_node_index = self.selected_indices[-1] if self.selected_indices else None
-        self.selected_transition = self.selected_transitions[-1] if self.selected_transitions else None
-        self.selected_connection = self.selected_connections[-1] if self.selected_connections else None
-        self.selected_link = self.selected_links[-1] if self.selected_links else None
+
+    @property
+    def selected_relation(self):
+        return self.selected_relations[-1] if self.selected_relations else None
+
+    def select_relation(self, relation, multi_select=False):
+        if multi_select:
+            if relation in self.selected_relations:
+                self.selected_relations.remove(relation)
+            else:
+                self.selected_relations.append(relation)
+        else:
+            self.selected_relations = [relation]
+            self.selected_indices.clear()
+        self.sync_primary_selections()
 
     def set_move_in_steps(self, enabled):
         self.move_in_steps = enabled
@@ -1597,16 +1627,30 @@ class DrawingCanvas(QWidget):
         # We add a small margin for easier selection
         return QRectF(cp.x(), cp.y() - font_metrics.ascent(), max_w + 5, total_h + 5)
     
-    def get_transition_at_pos(self, pos, id_map):
-        """Checks if the mouse is clicking near a transition line or its text[cite: 91]."""
+    def get_relation_at_pos(self, pos, id_map):
+        """Returns the relation hit by the pointer, using each relation's geometry."""
         if self.current_parent is None:
             return None
 
-        for tr in self.current_parent.transitions:
-            # 2. Check for hits on the text labels using the new function
-            text_rect = self.transition_text_rect(id_map, tr)
-            if text_rect and text_rect.contains(pos):
-                return tr
+        for relation in self.current_parent.iter_relations():
+            if isinstance(relation, ec.Transition):
+                text_rect = self.transition_text_rect(id_map, relation)
+                if text_rect and text_rect.contains(pos):
+                    return relation
+                continue
+
+            if isinstance(relation, ec.Connection):
+                path = self.connection_path(id_map, relation)
+            elif isinstance(relation, ec.Link):
+                path = self.link_path(id_map, relation)
+            else:
+                continue
+
+            if path is not None:
+                stroker = QPainterPathStroker()
+                stroker.setWidth(10)
+                if stroker.createStroke(path).contains(pos):
+                    return relation
         return None
     
     def calculate_child_port_edge(self, node, port_id, direction=None):
@@ -1735,40 +1779,6 @@ class DrawingCanvas(QWidget):
                 return child.rect.center()
         return node.rect.center()
 
-    def get_connection_at_pos(self, pos, id_map):
-        if self.current_parent is None: return None
-        for conn in self.current_parent.connections:
-            path = self.connection_path(id_map, conn)
-            if path is None:
-                continue
-            
-            # Create a 10-pixel wide 'hit area' around the path
-            stroker = QPainterPathStroker()
-            stroker.setWidth(10)
-            hit_path = stroker.createStroke(path)
-            
-            if hit_path.contains(pos):
-                return conn
-
-        return None
-
-    def get_link_at_pos(self, pos, id_map):
-        if self.current_parent is None: return None
-        for lnk in self.current_parent.links:
-            path = self.link_path(id_map, lnk)
-            if path is None:
-                continue
-            
-            # Create a 10-pixel wide 'hit area' around the path
-            stroker = QPainterPathStroker()
-            stroker.setWidth(10)
-            hit_path = stroker.createStroke(path)
-            
-            if hit_path.contains(pos):
-                return lnk
-
-        return None
-
     def draw_transitions(self, painter, id_map, transitions, show_actions=None):
         painter.save()
         color = Qt.GlobalColor.blue
@@ -1782,8 +1792,7 @@ class DrawingCanvas(QWidget):
                 continue
             else:
                 # 4. Draw the Bezier Curve to the EDGE, not the center
-                #is_sel = (tr == getattr(self, 'selected_transition', None))
-                is_sel = (tr in getattr(self, 'selected_transitions', []) or tr == getattr(self, 'selected_transition', None))
+                is_sel = tr in self.selected_relations
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.setPen(QPen(color, 5.0 if is_sel else 1.5))
                 painter.drawPath(path)
@@ -1815,7 +1824,7 @@ class DrawingCanvas(QWidget):
         for conn in connections:
             path = self.connection_path(id_map, conn, straight=straight_conn)
             if path is not None:
-                is_sel = (conn in getattr(self, 'selected_connections', []) or conn == getattr(self, 'selected_connection', None))
+                is_sel = conn in self.selected_relations
                 painter.setPen(self.theme.get_pen("Connection", is_sel))
                 painter.drawPath(path)
         painter.restore()        
@@ -1827,7 +1836,7 @@ class DrawingCanvas(QWidget):
         for link in links:
             path = self.link_path(id_map, link)
             if path is not None:
-                is_sel = (link in getattr(self, 'selected_links', []) or link == getattr(self, 'selected_link', None))
+                is_sel = link in self.selected_relations
                 painter.setPen(self.theme.get_pen("Link", is_sel))
                 painter.drawPath(path)
         painter.restore()        
@@ -1961,7 +1970,7 @@ class DrawingCanvas(QWidget):
                             p2 = node.rect.center()
                             new_tr.pivot_point = QPointF((p1.x() + p2.x()) / 2.0, (p1.y() + p2.y()) / 2.0)
                             
-                        self.current_parent.transitions.append(new_tr)
+                        new_tr.add_to_parent()
                         self.status_callback(f"Transition created: {node.label}")
                         self.transition_mode = False
                         self.first_port_data = None
@@ -1981,7 +1990,7 @@ class DrawingCanvas(QWidget):
                         self.status_callback("Cannot connect a port to itself.")
                     else:
                         new_conn = ec.Connection(self.first_port, port.id, self.current_parent)
-                        self.current_parent.connections.append(new_conn)
+                        new_conn.add_to_parent()
                         self.status_callback(f"Connected to {port.parent.label} Port {port.label}")
                         self.connection_mode = False
                         self.first_port = None
@@ -2003,7 +2012,7 @@ class DrawingCanvas(QWidget):
                 # Create a link (connection) between first_node and second_node
                 second_node = node_selected
                 new_link = ec.Link(self.first_node.id, second_node.id, "link", self.current_parent)
-                self.current_parent.links.append(new_link)
+                new_link.add_to_parent()
                 self.status_callback(f"Linked {self.first_node.label} to {second_node.label}")
                 self.link_mode = False
                 self.first_node = None
@@ -2027,8 +2036,7 @@ class DrawingCanvas(QWidget):
                 if event.button() == Qt.MouseButton.RightButton:
                     if i not in self.selected_indices:
                         self.selected_indices = [i]
-                        self.selected_transitions.clear()
-                        self.selected_connections.clear()
+                        self.selected_relations.clear()
                     self.sync_primary_selections()
                     self.open_properties_dialog(target_node)
                     self.update()
@@ -2044,8 +2052,7 @@ class DrawingCanvas(QWidget):
                     else:
                         if i not in self.selected_indices:
                             self.selected_indices = [i]
-                            self.selected_transitions.clear()
-                            self.selected_connections.clear()
+                            self.selected_relations.clear()
 
                     self.sync_primary_selections()
                     self.is_dragging = True
@@ -2053,71 +2060,25 @@ class DrawingCanvas(QWidget):
                     self.structure_changed.emit()
                     return
 
-        # --- 6. TRANSITION SELECTION & PROPERTIES ---
-        tr = self.get_transition_at_pos(pos, id_map)
-        if tr:
-            if event.button() == Qt.MouseButton.RightButton:
-                if tr not in self.selected_transitions:
-                    self.selected_transitions = [tr]
-                    self.selected_indices.clear()
-                    self.selected_connections.clear()
-                self.sync_primary_selections()
-                self.open_transition_dialog(tr)
-                self.update()
-                return
-            elif event.button() == Qt.MouseButton.LeftButton:
-                if multi_select:
-                    if tr in self.selected_transitions:
-                        self.selected_transitions.remove(tr)
+        # --- 6. RELATION SELECTION & PROPERTIES ---
+        relation = self.get_relation_at_pos(pos, id_map)
+        if relation:
+            if (
+                isinstance(relation, ec.Transition)
+                and event.button() == Qt.MouseButton.RightButton
+            ):
+                self.select_relation(relation)
+                self.open_transition_dialog(relation)
+            else:
+                self.select_relation(relation, multi_select)
+                if (
+                    isinstance(relation, ec.Transition)
+                    and event.button() == Qt.MouseButton.LeftButton
+                ):
+                    if len(self.selected_relations) == 1 and not self.selected_indices:
+                        self.is_moving_pivot = True
                     else:
-                        self.selected_transitions.append(tr)
-                else:
-                    if tr not in self.selected_transitions:
-                        self.selected_transitions = [tr]
-                        self.selected_indices.clear()
-                        self.selected_connections.clear()
-
-                self.sync_primary_selections()
-                if len(self.selected_transitions) == 1 and not self.selected_indices:
-                    self.is_moving_pivot = True
-                else:
-                    self.is_dragging = True
-                self.update()
-                return
-
-        # --- 7. CONNECTION SELECTION ---
-        conn = self.get_connection_at_pos(pos, id_map)
-        if conn:
-            if multi_select:
-                if conn in self.selected_connections:
-                    self.selected_connections.remove(conn)
-                else:
-                    self.selected_connections.append(conn)
-            else:
-                if conn not in self.selected_connections:
-                    self.selected_connections = [conn]
-                    self.selected_indices.clear()
-                    self.selected_transitions.clear()
-
-            self.sync_primary_selections()
-            self.update()
-            return
-
-        # --- 8. LINK SELECTION ---
-        lnk = self.get_link_at_pos(pos, id_map)
-        if lnk:
-            if multi_select:
-                if lnk in self.selected_links:
-                    self.selected_links.remove(lnk)
-                else:
-                    self.selected_links.append(lnk)
-            else:
-                if lnk not in self.selected_links:
-                    self.selected_links = [lnk]
-                    self.selected_indices.clear()
-                    self.selected_transitions.clear()
-
-            self.sync_primary_selections()
+                        self.is_dragging = True
             self.update()
             return
 
@@ -2131,15 +2092,10 @@ class DrawingCanvas(QWidget):
             self.selection_rect_current = pos
             if multi_select:
                 self.initial_box_indices = list(self.selected_indices)
-                self.initial_box_transitions = list(self.selected_transitions)
-                self.initial_box_connections = list(self.selected_connections)
-                self.initial_box_links = list(self.selected_links)
-                self.initial
+                self.initial_box_relations = list(self.selected_relations)
             else:
                 self.initial_box_indices = []
-                self.initial_box_transitions = []
-                self.initial_box_connections = []
-                self.initial_box_links = []
+                self.initial_box_relations = []
 
         self.update()
 
@@ -2198,12 +2154,12 @@ class DrawingCanvas(QWidget):
                 return
 
         # 2. Transition Pivot Moving
-        elif self.is_moving_pivot and self.selected_transition:
+        elif self.is_moving_pivot and isinstance(self.selected_relation, ec.Transition):
             if self.move_in_steps:
-                self.selected_transition.pivot_point += self.get_drag_delta(delta)
+                self.selected_relation.pivot_point += self.get_drag_delta(delta)
                 self.last_drag_pos = pos
             else:
-                self.selected_transition.pivot_point = pos
+                self.selected_relation.pivot_point = pos
             self.modified = True
             self.update()
             return
@@ -2215,8 +2171,9 @@ class DrawingCanvas(QWidget):
                 if idx < len(self.active_list):
                     self.active_list[idx].rect.translate(drag_delta.x(), drag_delta.y())
 
-            for tr in self.selected_transitions:
-                tr.pivot_point += drag_delta
+            for relation in self.selected_relations:
+                if isinstance(relation, ec.Transition):
+                    relation.pivot_point += drag_delta
 
             self.last_drag_pos = pos
             self.update()
@@ -2237,9 +2194,7 @@ class DrawingCanvas(QWidget):
             select_rect = QRectF(self.selection_rect_start, self.selection_rect_current).normalized()
 
             new_indices = set(self.initial_box_indices)
-            new_transitions = set(self.initial_box_transitions)
-            new_connections = set(self.initial_box_connections)
-            new_links = set(self.initial_box_links)
+            new_relations = set(self.initial_box_relations)
 
             id_map = {node.id: node for node in self.active_list}
 
@@ -2247,28 +2202,25 @@ class DrawingCanvas(QWidget):
                 if select_rect.intersects(node.rect) or select_rect.contains(node.rect):
                     new_indices.add(i)
 
-            if self.current_parent and self.current_parent.transitions:
-                for tr in self.current_parent.transitions:
-                    text_rect = self.transition_text_rect(id_map, tr)
-                    if select_rect.contains(tr.pivot_point) or (text_rect and select_rect.intersects(text_rect)):
-                        new_transitions.add(tr)
-
-            if self.current_parent and self.current_parent.connections:
-                for conn in self.current_parent.connections:
-                    path = self.connection_path(id_map, conn)
-                    if path and path.intersects(select_rect):
-                        new_connections.add(conn)
-
-            if self.current_parent and self.current_parent.links:
-                for lnk in self.current_parent.links:
-                    path = self.link_path(id_map, lnk)
-                    if path and path.intersects(select_rect):
-                        new_links.add(lnk)
+            if self.current_parent:
+                for relation in self.current_parent.iter_relations():
+                    if isinstance(relation, ec.Transition):
+                        text_rect = self.transition_text_rect(id_map, relation)
+                        if select_rect.contains(relation.pivot_point) or (
+                            text_rect and select_rect.intersects(text_rect)
+                        ):
+                            new_relations.add(relation)
+                    elif isinstance(relation, ec.Connection):
+                        path = self.connection_path(id_map, relation)
+                        if path and path.intersects(select_rect):
+                            new_relations.add(relation)
+                    elif isinstance(relation, ec.Link):
+                        path = self.link_path(id_map, relation)
+                        if path and path.intersects(select_rect):
+                            new_relations.add(relation)
 
             self.selected_indices = list(new_indices)
-            self.selected_transitions = list(new_transitions)
-            self.selected_connections = list(new_connections)
-            self.selected_links = list(new_links)
+            self.selected_relations = list(new_relations)
             self.sync_primary_selections()
 
             self.update()
@@ -2494,21 +2446,22 @@ class DrawingCanvas(QWidget):
         self.status_callback("Canvas copied to clipboard as image.")
         
     def copy(self):
-        nodes_to_copy = [copy.deepcopy(self.active_list[i]) for i in self.selected_indices if i < len(self.active_list)]
-        trans_to_copy = [copy.deepcopy(tr) for tr in self.selected_transitions]
-        conns_to_copy = [copy.deepcopy(conn) for conn in self.selected_connections]
-        links_to_copy = [copy.deepcopy(link) for link in self.selected_links]
+        nodes_to_copy = [
+            self.active_list[i]
+            for i in self.selected_indices
+            if i < len(self.active_list)
+        ]
 
-        if not nodes_to_copy and not trans_to_copy and not conns_to_copy and not links_to_copy:
+        if not nodes_to_copy and not self.selected_relations:
             self.status_callback("Nothing selected to copy.")
             return
 
-        self.clipboard = {
+        selection = {
             "nodes": nodes_to_copy,
-            "transitions": trans_to_copy,
-            "connections": conns_to_copy,
-            "links": links_to_copy
+            "relations": self.selected_relations
         }
+        memo = {id(self.current_parent): self.current_parent} if self.current_parent else {}
+        self.clipboard = copy.deepcopy(selection, memo)
         self.status_callback(f"Copied selection.")
 
     def paste(self):
@@ -2516,7 +2469,14 @@ class DrawingCanvas(QWidget):
             return
 
         self.save_snapshot()
-        clip = copy.deepcopy(self.clipboard)
+        memo = {}
+        for item in self.clipboard.get("nodes", []):
+            if item.parent is not None:
+                memo[id(item.parent)] = item.parent
+        for item in self.clipboard.get("relations", []):
+            if item.parent is not None:
+                memo[id(item.parent)] = item.parent
+        clip = copy.deepcopy(self.clipboard, memo)
         id_map = {}
 
         # 1. Regenerate UUIDs for all nodes and child ports/states
@@ -2532,26 +2492,13 @@ class DrawingCanvas(QWidget):
         for node in clip.get("nodes", []):
             regenerate_ids(node)
 
-        # Transitions owned by a pasted container are not in the canvas-level
-        # transition list, so remap their endpoints after every child ID is known.
-        def repair_nested_transitions(node):
-            for tr in node.transitions:
-                tr.start_id = id_map.get(tr.start_id, tr.start_id)
-                tr.end_id = id_map.get(tr.end_id, tr.end_id)
-                tr.parent = node
+        def repair_nested_relations(node):
+            for relation in node.iter_relations():
+                relation.start_id = id_map.get(relation.start_id, relation.start_id)
+                relation.end_id = id_map.get(relation.end_id, relation.end_id)
+                relation.parent = node
             for child in node.children:
-                repair_nested_transitions(child)
-
-        for node in clip.get("nodes", []):
-            repair_nested_transitions(node)
-
-        def repair_nested_connections(node):
-            for conn in node.connections:
-                conn.start_id = id_map.get(conn.start_id, conn.start_id)
-                conn.end_id = id_map.get(conn.end_id, conn.end_id)
-                conn.parent = node
-            for child in node.children:
-                repair_nested_connections(child)
+                repair_nested_relations(child)
 
         def repair_linked_requirements(node):
             node.linked_requirements = [
@@ -2562,7 +2509,7 @@ class DrawingCanvas(QWidget):
                 repair_linked_requirements(child)
 
         for node in clip.get("nodes", []):
-            repair_nested_connections(node)
+            repair_nested_relations(node)
             repair_linked_requirements(node)
 
         # 2. Repair internal links and paste items
@@ -2573,37 +2520,18 @@ class DrawingCanvas(QWidget):
             self.active_list.append(node)
             pasted_node_indices.append(len(self.active_list) - 1)
 
-        pasted_transitions = []
-        for tr in clip.get("transitions", []):
-            tr.start_id = id_map.get(tr.start_id, tr.start_id)
-            tr.end_id = id_map.get(tr.end_id, tr.end_id)
-            tr.parent = self.current_parent
-            tr.pivot_point += QPointF(25, 25)
-            self.current_parent.transitions.append(tr)
-            pasted_transitions.append(tr)
-
-        pasted_connections = []
-        for conn in clip.get("connections", []):
-            conn.start_id = id_map.get(conn.start_id, conn.start_id)
-            conn.end_id = id_map.get(conn.end_id, conn.end_id)
-            conn.parent = self.current_parent
-            self.current_parent.connections.append(conn)
-            pasted_connections.append(conn)
-
-        pasted_links = []
-        for link in clip.get("links", []):
-            link.start_id = id_map.get(link.start_id, link.start_id)
-            link.end_id = id_map.get(link.end_id, link.end_id)
-            link.parent = self.current_parent
-            link.pivot_point += QPointF(25, 25)
-            self.current_parent.links.append(link)
-            pasted_links.append(link)
+        pasted_relations = []
+        for relation in clip.get("relations", []):
+            relation.start_id = id_map.get(relation.start_id, relation.start_id)
+            relation.end_id = id_map.get(relation.end_id, relation.end_id)
+            relation.add_to_parent(self.current_parent)
+            if hasattr(relation, "pivot_point"):
+                relation.pivot_point += QPointF(25, 25)
+            pasted_relations.append(relation)
 
         # 3. Select the newly pasted group
         self.selected_indices = pasted_node_indices
-        self.selected_transitions = pasted_transitions
-        self.selected_connections = pasted_connections
-        self.selected_links = pasted_links
+        self.selected_relations = pasted_relations
         self.sync_primary_selections()
 
         self.update()
@@ -2617,10 +2545,10 @@ class DrawingCanvas(QWidget):
 
     def delete_connection_recursively(self, node, id):
         #print(f"checking {id} in {node.id}")
-        for c in node.connections:
+        for c in list(node.iter_relations(ec.Connection)):
             if c.start_id==id or c.end_id==id:
                 #print(f"removed connection {c}")
-                node.connections.remove(c)
+                c.remove_from_parent()
         for n in node.children:
             self.delete_connection_recursively(n, id)
 
@@ -2647,50 +2575,31 @@ class DrawingCanvas(QWidget):
                             ]
                     # Clean up orphaned transitions and connections and links referencing removed node
                     if self.current_parent:
-                        self.current_parent.transitions = [
-                            t for t in self.current_parent.transitions 
-                            if t.start_id != removed.id and t.end_id != removed.id
-                        ]
                         ids_to_delete = [removed.id] + [c.id for c in removed.children]
-                        self.current_parent.connections = [
-                            c for c in self.current_parent.connections 
-                            if c.start_id not in ids_to_delete and c.end_id not in ids_to_delete
-                        ]
-                        self.current_parent.links = [
-                            l for l in self.current_parent.links 
-                            if l.start_id not in ids_to_delete and l.end_id not in ids_to_delete
-                        ]
+                        for relation in list(self.current_parent.iter_relations()):
+                            endpoint_ids = (
+                                {removed.id}
+                                if isinstance(relation, ec.Transition)
+                                else ids_to_delete
+                            )
+                            if (
+                                relation.start_id in endpoint_ids
+                                or relation.end_id in endpoint_ids
+                            ):
+                                relation.remove_from_parent()
             self.selected_indices.clear()
 
-        # 2. Delete selected transitions
-        if self.selected_transitions:
+        if self.selected_relations:
             if not has_changes:
                 self.save_snapshot()
                 has_changes = True
-            for tr in list(self.selected_transitions):
-                if self.current_parent and tr in self.current_parent.transitions:
-                    self.current_parent.transitions.remove(tr)
-            self.selected_transitions.clear()
-
-        # 2. Delete selected links
-        if self.selected_links:
-            if not has_changes:
-                self.save_snapshot()
-                has_changes = True
-            for lnk in list(self.selected_links):
-                if self.current_parent and lnk in self.current_parent.links:
-                    self.current_parent.links.remove(lnk)
-            self.selected_links.clear()
-
-        # 3. Delete selected connections
-        if self.selected_connections:
-            if not has_changes:
-                self.save_snapshot()
-                has_changes = True
-            for conn in list(self.selected_connections):
-                if self.current_parent and conn in self.current_parent.connections:
-                    self.current_parent.connections.remove(conn)
-            self.selected_connections.clear()
+            for relation in list(self.selected_relations):
+                if (
+                    self.current_parent
+                    and relation in self.current_parent.iter_relations()
+                ):
+                    relation.remove_from_parent()
+            self.selected_relations.clear()
 
         if has_changes:
             self.clear_selections()
@@ -3472,7 +3381,7 @@ class MainWindow(QMainWindow):
         """Recursively parses processes, states, ports, registers, and transitions."""
         # 1. Parse Child Nodes (Processes, States, Ports, Registers, etc.)
         if filter is None:
-            filter = ["Process", "State", "Port", "Register", "TextNote", "Requirement", "SvgNode"]
+            filter = ["Process", "State", "Port", "Register", "Text", "Requirement", "SvgNode"]
         for child in parent_node.children:
             if child.n_type in filter:
                 icon = child.icon if hasattr(child, 'icon') and child.icon else ""
@@ -3524,28 +3433,22 @@ class MainWindow(QMainWindow):
         # Case A: Root Container Selected
         if element == self.canvas.root_container:
             self.canvas.current_parent = element
-            self.canvas.selected_node_index = None
-            self.canvas.selected_transition = None
-            self.canvas.selected_connection = None
+            self.canvas.clear_selections()
 
         # Case B: Transition Selected
         elif isinstance(element, ec.Transition):
             if element.parent:
                 self.canvas.current_parent = element.parent
-            self.canvas.selected_node_index = None
-            self.canvas.selected_transition = element
-            self.canvas.selected_connection = None
+            self.canvas.clear_selections()
+            self.canvas.select_relation(element)
 
         # Case C: Process, State, Port, or Register Selected
         elif hasattr(element, 'parent') and element.parent:
             self.canvas.current_parent = element.parent
-            self.canvas.selected_transition = None
-            self.canvas.selected_connection = None
+            self.canvas.clear_selections()
 
             if element in element.parent.children:
                 self.canvas.selected_node_index = element.parent.children.index(element)
-            else:
-                self.canvas.selected_node_index = None
 
         label_name = getattr(element, 'label', 'Selected Item')
         self.status_bar.showMessage(f"Navigated to: {label_name}")
@@ -3852,17 +3755,17 @@ class MainWindow(QMainWindow):
             x = float(tr_el.get("x", 100))
             y = float(tr_el.get("y", 100))
             tr.pivot_point = QPointF(x, y)
-            p.transitions.append(tr)
+            tr.add_to_parent()
 
         # LOAD CONNECTIONS
         for con_el in el.findall("Connection"):
             con = ec.Connection(con_el.get("start_id"), con_el.get("end_id"), p)
-            p.connections.append(con)
+            con.add_to_parent()
 
         # LOAD LINKS
         for link_el in el.findall("Link"):
             link = ec.Link(link_el.get("start_id"), link_el.get("end_id"), link_el.get("label"), p)
-            p.links.append(link)
+            link.add_to_parent()
 
         return nodes
 
@@ -3978,13 +3881,9 @@ class MainWindow(QMainWindow):
 
         # 3. Update Transitions and Connections with the NEW IDs
         def update_internal_refs(node):
-            for tr in node.transitions:
-                tr.start_id = id_map.get(tr.start_id, tr.start_id)
-                tr.end_id = id_map.get(tr.end_id, tr.end_id)
-            
-            for conn in node.connections:
-                conn.start_id = id_map.get(conn.start_id, conn.start_id)
-                conn.end_id = id_map.get(conn.end_id, conn.end_id)
+            for relation in node.iter_relations():
+                relation.start_id = id_map.get(relation.start_id, relation.start_id)
+                relation.end_id = id_map.get(relation.end_id, relation.end_id)
                 
             for child in node.children:
                 update_internal_refs(child)
