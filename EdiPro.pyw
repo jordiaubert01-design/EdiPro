@@ -601,7 +601,6 @@ class AboutDialog(QDialog):
         lic = QLabel("License:")
         license_edit = QTextEdit()
         license_edit.setPlainText(edi_license.LICENSE) # Preserves \n explicitly
-        #self.layout.addRow("License:", self.license_edit)
         self.layout.addWidget(ver)
         self.layout.addWidget(description)
         self.layout.addWidget(exp)
@@ -3640,20 +3639,8 @@ class MainWindow(QMainWindow):
         else:
             event.ignore()  # Keep the window open
 
-def CheckValidLicense():
-    #open license.dat
-    #decript the contents
-    #check that the license is valid:
-    # a) mac address of laptop
-    # b) expiration date > today
-    return True
-
 # Main       
 if __name__ == "__main__":
-    if CheckValidLicense() == False:
-        print("Invalid license.")
-        sys.exit(1)
-
     app = QApplication(sys.argv)
     window = MainWindow()
     window.showMaximized() # or window.show()
