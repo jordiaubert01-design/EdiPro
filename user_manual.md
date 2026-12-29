@@ -50,6 +50,10 @@ Execution Ordering: Execution within a Process follows an atomized pipeline cycl
 
 Decoupled Connectivity: Data flow between peer subsystems is entirely decoupled. Inter-process dependencies are handled via global data channels (Wires or xQueues) mapping output ports to input ports.
 
+To navigate nested subsystems, double-click a Process. The underlined breadcrumb
+path at the top of the canvas lets you jump directly to any ancestor; use
+Backspace to return to the immediate parent.
+
 ## 2. XDI document structure (.xdi)
 
 The underlying file layout format is standard, well-formed XML with a .xdi file extension. For an AI to generate or modify valid EdiPro models, it must comply with the schema definitions mapped below.
@@ -117,8 +121,32 @@ Lorem ipsum...
 
 ### H. \<Requirement>
 
-Lorem ipsum...
+Create requirement nodes from **Object → New Requirement**. Edit each requirement's
+name and description in its Properties dialog. To link requirements to a diagram
+node, open that node's **Properties → Requirements** tab and select
+**Add Requirement**. In the picker, select one or more entries by their IDs and
+confirm to add them. Duplicate links are ignored. A node can implement multiple
+requirements; use **Remove Selected** to unlink one.
 
+Open **File → Requirements Sheet** to review every requirement and the diagram
+nodes implementing it. The sheet also identifies requirements with no linked
+nodes and can export the report as CSV.
+
+## SVG Drawing Nodes
+
+Add an SVG node from **Object → New SVG drawing**. Its Properties dialog exposes
+the SVG markup in **Description (SVG Data)**; edit this text and confirm to
+update the drawing. The markup is saved in the node's Description field.
+
+## View
+
+Toggle **View → Move Objects in 5-Pixel Steps** to move dragged nodes, resize
+handles, and transition pivots in 5-pixel increments. The option is off by
+default.
+
+Toggle **View → Compact State Machines** to hide action text in states and
+transitions while keeping the actions saved and available in their Properties
+dialogs.
 
 ## Calc
 Calc is activated with the menú option View → Show Calc (Ctrl+A)

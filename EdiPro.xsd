@@ -30,7 +30,7 @@ The top-most root container of the diagram. All processes, subsystems, and globa
 
 <xs:attributeGroup name="BoundsGroup">
 <xs:annotation>
-</xs:documentation>
+<xs:documentation>
 Common geometric bounding box properties required for rendering.
 </xs:documentation>
 </xs:annotation>
@@ -50,6 +50,10 @@ Key-value pair metadata attached to nodes (e.g., Coder, Author).
 </xs:annotation>
 <xs:attribute name="name" type="xs:string" use="required" />
 <xs:attribute name="value" type="xs:string" use="optional" default="" />
+</xs:complexType>
+
+<xs:complexType name="LinkedRequirementType">
+<xs:attribute name="id" type="xs:string" use="required" />
 </xs:complexType>
 
 <xs:complexType name="ConnectionType">
@@ -84,6 +88,7 @@ Attributes x and y define the Bezier curve pivot point (control point). Place th
 <xs:complexType name="PortType">
 <xs:sequence>
 <xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="LinkedRequirement" type="LinkedRequirementType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
 </xs:sequence>
 <xs:attributeGroup ref="BoundsGroup" />
@@ -101,6 +106,7 @@ Attributes x and y define the Bezier curve pivot point (control point). Place th
 <xs:complexType name="RegisterType">
 <xs:sequence>
 <xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="LinkedRequirement" type="LinkedRequirementType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
 </xs:sequence>
 <xs:attributeGroup ref="BoundsGroup" />
@@ -111,6 +117,7 @@ Attributes x and y define the Bezier curve pivot point (control point). Place th
 <xs:complexType name="TextType">
 <xs:sequence>
 <xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="LinkedRequirement" type="LinkedRequirementType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
 </xs:sequence>
 <xs:attributeGroup ref="BoundsGroup" />
@@ -119,6 +126,7 @@ Attributes x and y define the Bezier curve pivot point (control point). Place th
 <xs:complexType name="RequirementType">
 <xs:sequence>
 <xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="LinkedRequirement" type="LinkedRequirementType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
 </xs:sequence>
 <xs:attributeGroup ref="BoundsGroup" />
@@ -127,11 +135,12 @@ Attributes x and y define the Bezier curve pivot point (control point). Place th
 <xs:complexType name="SvgNodeType">
 <xs:sequence>
 <xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="LinkedRequirement" type="LinkedRequirementType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="SvgData" type="xs:string" minOccurs="0">
 <xs:annotation>
 <xs:documentation>
-Raw embedded SVG XML data.
+Legacy embedded SVG data. New diagrams store SVG markup in Description.
 </xs:documentation>
 </xs:annotation>
 </xs:element>
@@ -147,9 +156,10 @@ FSM Node. Can contain sub-states for hierarchical FSMs.
 </xs:annotation>
 <xs:sequence>
 <xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="LinkedRequirement" type="LinkedRequirementType" minOccurs="0" maxOccurs="unbounded" />
+<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="Action" type="xs:string" minOccurs="0" />
 <xs:element name="InitAction" type="xs:string" minOccurs="0" />
-<xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
 
   <!-- Hierarchical State Children -->
   <xs:element name="State" type="StateType" minOccurs="0" maxOccurs="unbounded" />
@@ -178,8 +188,9 @@ AI Note: Ensure boundary 'Port' children are properly placed (x,y) inside the Pr
 </xs:annotation>
 <xs:sequence>
 <xs:element name="Description" type="xs:string" minOccurs="0" />
-<xs:element name="Action" type="xs:string" minOccurs="0" />
+<xs:element name="LinkedRequirement" type="LinkedRequirementType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
+<xs:element name="Action" type="xs:string" minOccurs="0" />
 
   <!-- Process Children (Any valid diagram component) -->
   <xs:element name="Process" type="ProcessType" minOccurs="0" maxOccurs="unbounded" />
@@ -207,6 +218,7 @@ The Root object container structure.
 </xs:annotation>
 <xs:sequence>
 <xs:element name="Description" type="xs:string" minOccurs="0" />
+<xs:element name="LinkedRequirement" type="LinkedRequirementType" minOccurs="0" maxOccurs="unbounded" />
 <xs:element name="Attribute" type="AttributeType" minOccurs="0" maxOccurs="unbounded" />
 
   <!-- Root level allows any component -->

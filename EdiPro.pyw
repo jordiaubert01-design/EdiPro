@@ -27,7 +27,6 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 #------ NEW FEATURES
 #TODO In miniature, wire input_and output ports from the bounding box position
-#TODO Limit Undo stack to 100 actions, to avoid memory issues
 #TODO Optimization: selection, cut, paste, etc, of Links+Connections+Transitions should be done altogether using the parent class Relation
 
 #-----DONE
@@ -71,13 +70,15 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #DONE Links must be deleted when start or end nodes are deleted, otherwise they will point to non-existing nodes
 #DONE Copy+paste of links does not work, because the copied link is not a deep copy, and when you delete the original, the copied link is also deleted. Solution: use copy.deepcopy() when copying objects
 #DONE Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
-#DONE Enable objects moving in steps of 5 pixels
+#DONE Enable objects moving in steps of 10 pixels
 #DONE Use Description field in SVGNode to store svg data, so that the drawing can be modified
 #DONE Option to show State machines more compact, that toggles Show/Hide actions in transitions and states, to reduce clutter in complex diagrams
 #DONE Improve the Path/Breadcrumb helper, by making it clickable. All parent items must be underlined, and when clicked they should navigate to that parent node
+#DONE Limit Undo stack to 500 actions, to avoid memory issues
 
 HANDLE_SIZE = 6.0
 STEP_MOVE = 10
+MAX_UNDO_ACTIONS = 500
 ZOOM_MAX = 5
 ZOOM_MIN = 0.25
 MINIATURE_SCALE_FACTOR = 0.95
@@ -1210,12 +1211,14 @@ class DrawingCanvas(QWidget):
         # We clear the redo stack whenever a new action is performed
         self.redo_stack.clear()
         # Append the current state before the change
-        self.undo_stack.append(copy.deepcopy(self.root_container))
-        # Keep stack size manageable (e.g., 50 steps)
-        if len(self.undo_stack) > 50:
-            self.undo_stack.pop(0)
+        self._append_history_snapshot(self.undo_stack)
         #also, mark document as modified (save pending)
         self.modified = True
+
+    def _append_history_snapshot(self, history_stack):
+        history_stack.append(copy.deepcopy(self.root_container))
+        if len(history_stack) > MAX_UNDO_ACTIONS:
+            del history_stack[:-MAX_UNDO_ACTIONS]
             
     def undo(self):
         if not self.undo_stack:
@@ -1224,7 +1227,7 @@ class DrawingCanvas(QWidget):
 
         # Move current state to redo stack before restoring old state
         current_parent_id = self.current_parent.id
-        self.redo_stack.append(copy.deepcopy(self.root_container))
+        self._append_history_snapshot(self.redo_stack)
         self.root_container = self.undo_stack.pop()
         
         # Restore the current_parent reference (must find the same node in the new tree)
@@ -1240,7 +1243,7 @@ class DrawingCanvas(QWidget):
 
         # Move current state back to undo stack
         current_parent_id = self.current_parent.id
-        self.undo_stack.append(copy.deepcopy(self.root_container))
+        self._append_history_snapshot(self.undo_stack)
         self.root_container = self.redo_stack.pop()
         
         self.restore_parent_context(current_parent_id)

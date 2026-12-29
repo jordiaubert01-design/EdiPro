@@ -20,7 +20,7 @@ Multiline()</Action>
 Multiline()</Action>
           <InitAction>init_action()</InitAction>
         </State>
-        <State id="6bd25f3a-a842-4423-b29e-9feaa0a29a15" label="Wash" x="643" y="71" w="474" h="491" initial="0" init_action="init_action()">
+        <State id="6bd25f3a-a842-4423-b29e-9feaa0a29a15" label="Wash" x="704" y="59" w="474" h="491" initial="0" init_action="init_action()">
           <Description>Default description</Description>
           <Action/>
           <InitAction>init_action()</InitAction>
@@ -53,7 +53,7 @@ Multiline()</Action>
             <Description/>
           </Transition>
         </State>
-        <State id="df5ae1df-eb82-4580-859b-38248de22e3c" label="Rinse" x="377" y="559" w="180" h="100" initial="0" init_action="init_action()">
+        <State id="df5ae1df-eb82-4580-859b-38248de22e3c" label="Rinse" x="372" y="564" w="180" h="100" initial="0" init_action="init_action()">
           <Description>Default description</Description>
           <Action/>
           <InitAction>init_action()</InitAction>
@@ -70,17 +70,17 @@ Multiline()</Action>
           <Description/>
         </Transition>
         <Transition start_id="44d3303f-c645-4cb8-89a2-d30fe429c471" end_id="6bd25f3a-a842-4423-b29e-9feaa0a29a15" label="New transition" x="507" y="164">
-          <Condition>[cond]</Condition>
+          <Condition>cond</Condition>
           <Action>action()</Action>
           <Description/>
         </Transition>
         <Transition start_id="df5ae1df-eb82-4580-859b-38248de22e3c" end_id="44d3303f-c645-4cb8-89a2-d30fe429c471" label="New transition" x="357" y="413">
-          <Condition>[cond]</Condition>
+          <Condition>cond</Condition>
           <Action>action()</Action>
           <Description/>
         </Transition>
         <Transition start_id="df5ae1df-eb82-4580-859b-38248de22e3c" end_id="1864df66-eed2-48fc-b06c-f6a281652f7b" label="New transition" x="177" y="615">
-          <Condition>[cond]</Condition>
+          <Condition>cond</Condition>
           <Action>action()</Action>
           <Description/>
         </Transition>

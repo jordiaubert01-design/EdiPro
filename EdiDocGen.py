@@ -23,7 +23,9 @@ def generate_html_report(root_node, canvas, path, status_callback=None):
         painter.translate(-export_rect.topLeft())
 
         level_id_map = {node.id: node for node in parent_node.children}
-        canvas.draw_transitions(painter, level_id_map, parent_node.transitions)
+        canvas.draw_transitions(
+            painter, level_id_map, parent_node.transitions, show_actions=True
+        )
         canvas.draw_connections(painter, level_id_map, parent_node.connections)
 
         for child in parent_node.children:

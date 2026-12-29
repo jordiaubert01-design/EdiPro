@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EdiDiagram>
+  <Node id="f0bea06f-358f-401a-9a8a-600c0b76ab91" label="Root" x="10" y="10" w="100" h="100">
+    <Description>Default description</Description>
+    <Process id="e9452586-c490-45ea-803b-e9c2c8b5f10f" label="Juice_Controller" x="241" y="140" w="453" h="459">
+      <Description>Zumex Controller block diagram with system inputs and outputs such as...</Description>
+      <Action>aac</Action>
+      <Process id="c82beb61-942d-4a6a-98b0-96a3cada3482" label="Application_Logic" x="268" y="76" w="622" h="509">
+        <Description>Default description</Description>
+        <Action/>
+        <State id="44d3303f-c645-4cb8-89a2-d30fe429c471" label="Standby" x="267" y="167" w="180" h="100" initial="1" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action>do_action()
+Multiline()</Action>
+          <InitAction>init_action()</InitAction>
+        </State>
+        <State id="1864df66-eed2-48fc-b06c-f6a281652f7b" label="Fault" x="90" y="358" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action>do_action()
+Multiline()</Action>
+          <InitAction>init_action()</InitAction>
+        </State>
+        <State id="6bd25f3a-a842-4423-b29e-9feaa0a29a15" label="Wash" x="704" y="59" w="474" h="491" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action/>
+          <InitAction>init_action()</InitAction>
+          <State id="cfc3c26a-8372-46c6-ae64-29dc4e47d67b" label="State_0" x="360" y="129" w="180" h="100" initial="1" init_action="init_action()">
+            <Description>Default description</Description>
+            <Action>do_action()
+Multiline()</Action>
+            <InitAction>init_action()</InitAction>
+          </State>
+          <State id="f18f041e-52f2-4031-9ccf-1ad277bc00fd" label="State_1" x="181" y="469" w="180" h="100" initial="0" init_action="init_action()">
+            <Description>Default description</Description>
+            <Action>do_action()
+Multiline()</Action>
+            <InitAction>init_action()</InitAction>
+          </State>
+          <State id="1a542cfa-1721-4c42-b69b-ce9da36ecdeb" label="State_2" x="699" y="195" w="180" h="100" initial="0" init_action="init_action()">
+            <Description>Default description</Description>
+            <Action>do_action()
+Multiline()</Action>
+            <InitAction>init_action()</InitAction>
+          </State>
+          <Transition start_id="cfc3c26a-8372-46c6-ae64-29dc4e47d67b" end_id="f18f041e-52f2-4031-9ccf-1ad277bc00fd" label="New transition" x="460" y="298">
+            <Condition>[cond]</Condition>
+            <Action>action()</Action>
+            <Description/>
+          </Transition>
+          <Transition start_id="f18f041e-52f2-4031-9ccf-1ad277bc00fd" end_id="1a542cfa-1721-4c42-b69b-ce9da36ecdeb" label="New transition" x="591" y="465">
+            <Condition>[cond]</Condition>
+            <Action>action()</Action>
+            <Description/>
+          </Transition>
+        </State>
+        <State id="df5ae1df-eb82-4580-859b-38248de22e3c" label="Rinse" x="377" y="559" w="180" h="100" initial="0" init_action="init_action()">
+          <Description>Default description</Description>
+          <Action/>
+          <InitAction>init_action()</InitAction>
+        </State>
+        <Port id="c7700a7f-17e0-4547-bd89-edf36828b4a6" label="Input1" x="58" y="120" w="30" h="15" direction="IN" class="Port" value="">
+          <Description>Default description</Description>
+        </Port>
+        <Port id="31e8b001-a4ee-42ca-add1-26bc0d6d5e0b" label="Output1" x="1090" y="629" w="30" h="15" direction="OUT" class="Port" value="">
+          <Description>Default description</Description>
+        </Port>
+        <Transition start_id="6bd25f3a-a842-4423-b29e-9feaa0a29a15" end_id="df5ae1df-eb82-4580-859b-38248de22e3c" label="New transition" x="532" y="462">
+          <Condition>[cond]</Condition>
+          <Action>action()</Action>
+          <Description/>
+        </Transition>
+        <Transition start_id="44d3303f-c645-4cb8-89a2-d30fe429c471" end_id="6bd25f3a-a842-4423-b29e-9feaa0a29a15" label="New transition" x="507" y="164">
+          <Condition>cond</Condition>
+          <Action>action()</Action>
+          <Description/>
+        </Transition>
+        <Transition start_id="df5ae1df-eb82-4580-859b-38248de22e3c" end_id="44d3303f-c645-4cb8-89a2-d30fe429c471" label="New transition" x="357" y="413">
+          <Condition>[cond]</Condition>
+          <Action>action()</Action>
+          <Description/>
+        </Transition>
+        <Transition start_id="df5ae1df-eb82-4580-859b-38248de22e3c" end_id="1864df66-eed2-48fc-b06c-f6a281652f7b" label="New transition" x="177" y="615">
+          <Condition>[cond]</Condition>
+          <Action>action()</Action>
+          <Description/>
+        </Transition>
+      </Process>
+      <Process id="c80f0594-215c-4c00-bd3b-f9c180af4ff7" label="Proc_3" x="1026" y="273" w="149" h="98">
+        <Description>Default description</Description>
+        <Action/>
+        <Port id="68542b8a-4e18-4ccb-bbfb-70d22d6bd516" label="Input1" x="100" y="100" w="30" h="15" direction="IN" class="int" value="">
+          <Description>Default description</Description>
+        </Port>
+        <Port id="cc61130d-4382-4651-a3c9-e204f9c3ee6a" label="Output1" x="500" y="100" w="30" h="15" direction="OUT" class="int" value="">
+          <Description>Default description</Description>
+        </Port>
+      </Process>
+      <Port id="8c2bda47-095b-47e6-a057-d7660eac7b47" label="Input1" x="122" y="259" w="30" h="15" direction="IN" class="Port" value="">
+        <Description>Default description</Description>
+      </Port>
+      <Port id="92e6af93-151b-48f1-93a3-5c64ac5b9bb9" label="Output3" x="1276" y="340" w="30" h="15" direction="OUT" class="int" value="">
+        <Description>Default description</Description>
+      </Port>
+      <Connection start_id="8c2bda47-095b-47e6-a057-d7660eac7b47" end_id="c7700a7f-17e0-4547-bd89-edf36828b4a6"/>
+      <Connection start_id="31e8b001-a4ee-42ca-add1-26bc0d6d5e0b" end_id="68542b8a-4e18-4ccb-bbfb-70d22d6bd516"/>
+      <Connection start_id="cc61130d-4382-4651-a3c9-e204f9c3ee6a" end_id="92e6af93-151b-48f1-93a3-5c64ac5b9bb9"/>
+    </Process>
+  </Node>
+</EdiDiagram>
