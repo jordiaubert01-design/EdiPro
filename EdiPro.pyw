@@ -24,7 +24,6 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from PyQt6.QtCore import QThread, pyqtSignal
 
 #----- ISSUES
-#TODO Copy+paste of links does not work, because the copied link is not a deep copy, and when you delete the original, the copied link is also deleted. Solution: use copy.deepcopy() when copying objects
 
 #------ NEW FEATURES
 #TODO Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
@@ -36,44 +35,45 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #TODO Botó per a poder amagar/mostrar les actions de les transicions. (pex. si vols per exemple primer veure la lògica general)
 
 #-----DONE
-#TODO When exported to HTML, export minatures as well
-#TODO In HTML export: export details in main system level
-#TODO Add treeview in left sidebar showing the structure of the diagram
-#TODO Accents al camp description fa petar
-#TODO Crash when cut a state with transitions, because the transition is not deleted, and then when you try to edit the transition properties it crashes because the state does not exist anymore. Possible solution: when deleting a node, also delete all transitions and connections related to that node (i.e. where start_id or end_id matches the node id)
-#TODO Text note color is default Windows theme, not selected Theme
-#TODO When zooming, focus on pointer, not on coordinate (0,0)
-#TODO Diagram Tree is not updated when diagram is updated (e.g. adding new state)
-#TODO Copy as image does not crop properly the image when zoom is not 1.0
-#TODO Transition condition admit multiple lines
-#TODO When exiting a subsystem, zoom sould be restored to 1.0
-#TODO MIN and MAX zooming levels
-#TODO Panning with Ctrl+Right button, instead of left button which is used for properties
-#TODO When Undo, keep current parent, so that if you are inside a subsystem, you stay inside the same subsystem after undo
-#TODO Change order of items in each level, at the treeview
-#TODO Random crashes when copy/paste or undo/redo, because the copied object is not a deep copy, and when you delete the original, the copied object is also deleted. Solution: use copy.deepcopy() when copying objects
-#TODO Insert SGV picturs instead of hyperlinking them, so the diagram is fully portable with its images
-#TODO Implement Library list, taking all .edi files in lib subfolder, so user can select library on a drop-down list
-#TODO Transition creation is created with pivot point in a fixed location. should be between the 2 states
-#TODO Multiple selection
-#TODO Add new objects in pointer position, not on (0,0) coordinate
-#TODO Let choose in themes if connections are painted as cubic Bezier curves or straight lines
-#TODO initial values of ports are lost after save/load file
-#TODO The path shown in top-left corner should not be affected by pan/zoom
-#TODO Requirement class, as child class of Nodes, and can be nested like other nodes.
-#TODO With Control pressed and left button, pan the diagram, instead of selecting objects
-#TODO When entering or leaving a node, it keeps some selected elements. It shall be reset the selected_items
-#TODO Add description to Transitions and Connections
-#TODO Improve Treeview: add icons for each element type,
-#TODO When cut+paste a State Machine, transitions are lost??? Not reproduced anymore  (critical!)
-#TODO Add link between objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
-#TODO Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
-#TODO Links should be selected with multiselect 
-#TODO Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
-#TODO Warning in console: "QPainter::end: Painter not active, aborted" appears when when resizing requirements
-#TODO Align and distribute features
-#TODO Improve Treeview: Filter by object type
-#TODO Links must be deleted when start or end nodes are deleted, otherwise they will point to non-existing nodes
+#DONE When exported to HTML, export minatures as well
+#DONE In HTML export: export details in main system level
+#DONE Add treeview in left sidebar showing the structure of the diagram
+#DONE Accents al camp description fa petar
+#DONE Crash when cut a state with transitions, because the transition is not deleted, and then when you try to edit the transition properties it crashes because the state does not exist anymore. Possible solution: when deleting a node, also delete all transitions and connections related to that node (i.e. where start_id or end_id matches the node id)
+#DONE Text note color is default Windows theme, not selected Theme
+#DONE When zooming, focus on pointer, not on coordinate (0,0)
+#DONE Diagram Tree is not updated when diagram is updated (e.g. adding new state)
+#DONE Copy as image does not crop properly the image when zoom is not 1.0
+#DONE Transition condition admit multiple lines
+#DONE When exiting a subsystem, zoom sould be restored to 1.0
+#DONE MIN and MAX zooming levels
+#DONE Panning with Ctrl+Right button, instead of left button which is used for properties
+#DONE When Undo, keep current parent, so that if you are inside a subsystem, you stay inside the same subsystem after undo
+#DONE Change order of items in each level, at the treeview
+#DONE Random crashes when copy/paste or undo/redo, because the copied object is not a deep copy, and when you delete the original, the copied object is also deleted. Solution: use copy.deepcopy() when copying objects
+#DONE Insert SGV picturs instead of hyperlinking them, so the diagram is fully portable with its images
+#DONE Implement Library list, taking all .edi files in lib subfolder, so user can select library on a drop-down list
+#DONE Transition creation is created with pivot point in a fixed location. should be between the 2 states
+#DONE Multiple selection
+#DONE Add new objects in pointer position, not on (0,0) coordinate
+#DONE Let choose in themes if connections are painted as cubic Bezier curves or straight lines
+#DONE initial values of ports are lost after save/load file
+#DONE The path shown in top-left corner should not be affected by pan/zoom
+#DONE Requirement class, as child class of Nodes, and can be nested like other nodes.
+#DONE With Control pressed and left button, pan the diagram, instead of selecting objects
+#DONE When entering or leaving a node, it keeps some selected elements. It shall be reset the selected_items
+#DONE Add description to Transitions and Connections
+#DONE Improve Treeview: add icons for each element type,
+#DONE When cut+paste a State Machine, transitions are lost??? Not reproduced anymore  (critical!)
+#DONE Add link between objects, similar to connections, used to send events or similar between processes (not using ports, just direct)
+#DONE Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
+#DONE Links should be selected with multiselect 
+#DONE Links must be selected when clicking on them, and then deleted with DEL key, like transitions and connections
+#DONE Warning in console: "QPainter::end: Painter not active, aborted" appears when when resizing requirements
+#DONE Align and distribute features
+#DONE Improve Treeview: Filter by object type
+#DONE Links must be deleted when start or end nodes are deleted, otherwise they will point to non-existing nodes
+#DONE Copy+paste of links does not work, because the copied link is not a deep copy, and when you delete the original, the copied link is also deleted. Solution: use copy.deepcopy() when copying objects
 
 HANDLE_SIZE = 6.0
 ZOOM_MAX = 5
@@ -2189,15 +2189,17 @@ class DrawingCanvas(QWidget):
         nodes_to_copy = [copy.deepcopy(self.active_list[i]) for i in self.selected_indices if i < len(self.active_list)]
         trans_to_copy = [copy.deepcopy(tr) for tr in self.selected_transitions]
         conns_to_copy = [copy.deepcopy(conn) for conn in self.selected_connections]
+        links_to_copy = [copy.deepcopy(link) for link in self.selected_links]
 
-        if not nodes_to_copy and not trans_to_copy and not conns_to_copy:
+        if not nodes_to_copy and not trans_to_copy and not conns_to_copy and not links_to_copy:
             self.status_callback("Nothing selected to copy.")
             return
 
         self.clipboard = {
             "nodes": nodes_to_copy,
             "transitions": trans_to_copy,
-            "connections": conns_to_copy
+            "connections": conns_to_copy,
+            "links": links_to_copy
         }
         self.status_callback(f"Copied selection.")
 
@@ -2271,10 +2273,20 @@ class DrawingCanvas(QWidget):
             self.current_parent.connections.append(conn)
             pasted_connections.append(conn)
 
+        pasted_links = []
+        for link in clip.get("links", []):
+            link.start_id = id_map.get(link.start_id, link.start_id)
+            link.end_id = id_map.get(link.end_id, link.end_id)
+            link.parent = self.current_parent
+            link.pivot_point += QPointF(25, 25)
+            self.current_parent.links.append(link)
+            pasted_links.append(link)
+
         # 3. Select the newly pasted group
         self.selected_indices = pasted_node_indices
         self.selected_transitions = pasted_transitions
         self.selected_connections = pasted_connections
+        self.selected_links = pasted_links
         self.sync_primary_selections()
 
         self.update()
@@ -2443,7 +2455,7 @@ class MainWindow(QMainWindow):
     # Inside MainWindow.__init__ around line 580
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("EdiPro Diagram Editor")
+        self.setWindowTitle(f"EdiPro {VERSION} Diagram Editor")
         self.resize(1100, 800)
         self.path = ""
         self.status_bar = QStatusBar()
@@ -2459,7 +2471,7 @@ class MainWindow(QMainWindow):
 
         # --- 1. LEFT SIDEBAR: Diagram Tree Panel ---
         self.tree_panel = QWidget()
-        self.tree_panel.setVisible(True)  # Hidden by default, toggled with Ctrl+T
+        self.tree_panel.setVisible(False)  # Hidden by default, toggled with Ctrl+T
         left_layout = QVBoxLayout(self.tree_panel)
         left_layout.addWidget(QLabel("<b>Diagram Structure</b>"))
 
@@ -2755,7 +2767,7 @@ class MainWindow(QMainWindow):
         show_calc.triggered.connect(self.calc_show_action)
         show_calc.setChecked(False)  # Sidebar is visible by default
         show_tree_act = QAction("Show Diagram &Tree", self, checkable=True)
-        show_tree_act.setChecked(True)  # Tree view is visible by default
+        #show_tree_act.setChecked(True)  # Tree view is visible by default
         show_tree_act.setShortcut("Ctrl+T")
         show_tree_act.triggered.connect(self.toggle_tree_view)
 
