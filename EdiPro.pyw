@@ -1,8 +1,8 @@
 # EdiPro - Dataflow & StateMachine Diagram Editor with code generation
 # Author: Jordi Aubert, 2026
-VERSION = 0.9
+VERSION = 0.91
 
-import sys, os, math, uuid, shutil, importlib.util, datetime
+import sys, os, math, uuid, shutil, importlib.util, datetime, csv, html
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 import copy
@@ -10,7 +10,7 @@ import json
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QTableWidget, QTableWidgetItem, QHeaderView,
                              QPushButton, QMessageBox, QInputDialog, QHBoxLayout, QGridLayout, QHeaderView,
                              QFileDialog, QStatusBar, QDialog, QTabWidget, QLineEdit, QTextEdit,
-                             QListWidget, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox, QTreeView,
+                             QListWidget, QListWidgetItem, QFormLayout, QDialogButtonBox, QLabel, QSplitter, QCheckBox, QTreeView, QToolButton,
                              QComboBox)
 from PyQt6.QtGui import (QCursor, QPainter, QColor, QPen, QBrush, QAction, QPainterPath, QPolygonF, QPixmap,
                             QPainterPathStroker, QFont, QStandardItemModel, QStandardItem)
@@ -26,13 +26,9 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #----- ISSUES
 
 #------ NEW FEATURES
-#TODO Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
-#TODO Enable objects moving in steps of 5 pixels
 #TODO In miniature, wire input_and output ports from the bounding box position
 #TODO Limit Undo stack to 100 actions, to avoid memory issues
-#TODO Use Description field in SVGNode to store svg data, so that the drawing can be modified
 #TODO Optimization: selection, cut, paste, etc, of Links+Connections+Transitions should be done altogether using the parent class Relation
-#TODO Botó per a poder amagar/mostrar les actions de les transicions. (pex. si vols per exemple primer veure la lògica general)
 
 #-----DONE
 #DONE When exported to HTML, export minatures as well
@@ -74,8 +70,14 @@ from PyQt6.QtCore import QThread, pyqtSignal
 #DONE Improve Treeview: Filter by object type
 #DONE Links must be deleted when start or end nodes are deleted, otherwise they will point to non-existing nodes
 #DONE Copy+paste of links does not work, because the copied link is not a deep copy, and when you delete the original, the copied link is also deleted. Solution: use copy.deepcopy() when copying objects
+#DONE Requirements Sheet, where each node can implement N requirements, and each requirement can be linked to a node, and then generate a report of all requirements and their linked nodes
+#DONE Enable objects moving in steps of 5 pixels
+#DONE Use Description field in SVGNode to store svg data, so that the drawing can be modified
+#DONE Option to show State machines more compact, that toggles Show/Hide actions in transitions and states, to reduce clutter in complex diagrams
+#DONE Improve the Path/Breadcrumb helper, by making it clickable. All parent items must be underlined, and when clicked they should navigate to that parent node
 
 HANDLE_SIZE = 6.0
+STEP_MOVE = 10
 ZOOM_MAX = 5
 ZOOM_MIN = 0.25
 MINIATURE_SCALE_FACTOR = 0.95
@@ -383,7 +385,7 @@ class ec:
             self.n_type = "State"
             self.icon= "✴️" #🔘
 
-        def draw(self, painter, theme, is_selected=False):
+        def draw(self, painter, theme, is_selected=False, show_actions=True):
             painter.save()
             painter.setBrush(theme.get_brush("State"))
             painter.setPen(theme.get_pen("State", is_selected))
@@ -399,9 +401,10 @@ class ec:
             painter.drawText(self.rect.adjusted(5, 5, -5, -5), 
                             Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, 
                             self.label)
-            painter.drawText(self.rect.adjusted(5, 25, -5, -5), 
-                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, 
-                            self.action)
+            if show_actions:
+                painter.drawText(self.rect.adjusted(5, 25, -5, -5),
+                                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                                self.action)
             
             if self.initial:
                 p1 = QPointF(self.rect.x()-20, self.rect.y()-20)
@@ -419,9 +422,10 @@ class ec:
                 path.lineTo(p4)
                 painter.setBrush(Qt.GlobalColor.transparent)
                 painter.drawPath(path)
-                painter.drawText(int(p1.x())+5,
-                                int(p1.y()),
-                                self.init_action)
+                if show_actions:
+                    painter.drawText(int(p1.x())+5,
+                                    int(p1.y()),
+                                    self.init_action)
 
             # Finally Draw standard Node superclass things (i.e. resizing handles)
             super().draw(painter, is_selected)
@@ -490,12 +494,12 @@ class ec:
 
             try:
                 with open(filename, "r", encoding="utf-8") as f:
-                    self.svg_data = f.read()
+                    self.description = f.read()
             except FileNotFoundError:
-                self.svg_data = ""
+                self.description = ""
 
-            if self.svg_data:
-                renderer = QSvgRenderer(QByteArray(self.svg_data.encode('utf-8')))
+            if self.description:
+                renderer = QSvgRenderer(QByteArray(self.description.encode('utf-8')))
                 if renderer.isValid():
                     size = renderer.defaultSize()
                     self.rect.setWidth(size.width())
@@ -503,8 +507,8 @@ class ec:
 
         def draw(self, painter, theme, is_selected=False):
             painter.save()
-            if self.svg_data:
-                renderer = QSvgRenderer(QByteArray(self.svg_data.encode('utf-8')))
+            if self.description:
+                renderer = QSvgRenderer(QByteArray(self.description.encode('utf-8')))
                 if renderer.isValid():
                     renderer.render(painter, self.rect)
                 else:
@@ -674,6 +678,156 @@ class TransitionPropertiesDialog(QDialog):
             "end_id": self.end_id_edit.text().strip(),
         }
 
+def iter_diagram_nodes(root):
+    yield root
+    for child in root.children:
+        yield from iter_diagram_nodes(child)
+
+
+def diagram_root(node):
+    while node.parent is not None:
+        node = node.parent
+    return node
+
+
+def node_display_path(node):
+    labels = []
+    while node is not None:
+        labels.append(node.label)
+        node = node.parent
+    return " / ".join(reversed(labels))
+
+
+def build_requirements_report(root):
+    nodes = list(iter_diagram_nodes(root))
+    report = []
+    for requirement in nodes:
+        if requirement.n_type != "Requirement":
+            continue
+        implementers = [
+            node_display_path(node)
+            for node in nodes
+            if requirement.id in getattr(node, "linked_requirements", [])
+        ]
+        report.append((
+            requirement.id,
+            requirement.label,
+            requirement.description,
+            implementers
+        ))
+    return report
+
+class RequirementsSheetDialog(QDialog):
+    def __init__(self, root, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Requirements Sheet")
+        self.resize(850, 450)
+        self.report = build_requirements_report(root)
+
+        layout = QVBoxLayout(self)
+        self.table = QTableWidget(len(self.report), 4)
+        self.table.setHorizontalHeaderLabels(
+            ["Requirement ID", "Requirement", "Description", "Implemented By"]
+        )
+        self.table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.Stretch
+        )
+        self.table.setWordWrap(True)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+
+        for row, (requirement_id, label, description, implementers) in enumerate(self.report):
+            values = (
+                requirement_id,
+                label,
+                description,
+                "\n".join(implementers) if implementers else "Not implemented"
+            )
+            for column, value in enumerate(values):
+                self.table.setItem(row, column, QTableWidgetItem(value))
+        self.table.resizeRowsToContents()
+        layout.addWidget(self.table)
+
+        if not self.report:
+            layout.addWidget(QLabel("No requirements have been added to this diagram."))
+
+        button_layout = QHBoxLayout()
+        self.export_button = QPushButton("Export Report as CSV")
+        self.export_button.clicked.connect(self.export_csv)
+        button_layout.addWidget(self.export_button)
+        button_layout.addStretch()
+
+        self.close_buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        self.close_buttons.rejected.connect(self.reject)
+        button_layout.addWidget(self.close_buttons)
+        layout.addLayout(button_layout)
+
+    def export_csv(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Requirements Report", "", "CSV files (*.csv)"
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+
+        try:
+            with open(path, "w", newline="", encoding="utf-8") as report_file:
+                writer = csv.writer(report_file)
+                writer.writerow(
+                    ["Requirement ID", "Requirement", "Description", "Implemented By"]
+                )
+                for requirement_id, label, description, implementers in self.report:
+                    if implementers:
+                        for implementer in implementers:
+                            writer.writerow(
+                                [requirement_id, label, description, implementer]
+                            )
+                    else:
+                        writer.writerow([requirement_id, label, description, ""])
+        except OSError as error:
+            QMessageBox.critical(
+                self, "Report Export Failed", f"Could not export the report: {error}"
+            )
+            return
+
+        QMessageBox.information(self, "Report Exported", f"Report saved to {path}")
+
+
+class RequirementSelectionDialog(QDialog):
+    def __init__(self, requirements, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Select Requirements")
+        self.resize(550, 400)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Select one or more requirements to add:"))
+        self.requirements_list = QListWidget()
+        for requirement in requirements:
+            item = QListWidgetItem(
+                f"{node_display_path(requirement)} (ID: {requirement.id})"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, requirement.id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            self.requirements_list.addItem(item)
+        layout.addWidget(self.requirements_list)
+
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Confirm")
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+
+    def selected_requirement_ids(self):
+        return [
+            self.requirements_list.item(row).data(Qt.ItemDataRole.UserRole)
+            for row in range(self.requirements_list.count())
+            if self.requirements_list.item(row).checkState() == Qt.CheckState.Checked
+        ]
+
+
 class NodePropertiesDialog(QDialog):
     def __init__(self, node, parent=None):
         super().__init__(parent)
@@ -728,7 +882,15 @@ class NodePropertiesDialog(QDialog):
 
         self.desc_edit = QTextEdit()
         self.desc_edit.setPlainText(node.description)
-        gen_layout.addRow("Description:", self.desc_edit)
+        if node.n_type == "SvgNode":
+            self.setMinimumSize(700, 550)
+            self.desc_edit.setFont(QFont("Courier New", 10))
+            self.desc_edit.setMinimumHeight(300)
+            self.desc_edit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+            self.desc_edit.setAcceptRichText(False)
+            gen_layout.addRow("Description (SVG Data):", self.desc_edit)
+        else:
+            gen_layout.addRow("Description:", self.desc_edit)
 
         self.tabs.addTab(self.tab_general, "General")
 
@@ -763,18 +925,33 @@ class NodePropertiesDialog(QDialog):
         requirements_layout = QVBoxLayout(self.tab_requirements)
         self.tabs.addTab(self.tab_requirements, "Requirements")
 
-        self.requirement_combo = QComboBox()
-        self.requirement_combo.addItem("Req1", None)
-        self.requirement_combo.addItem("Req2", None)
-        requirements_layout.addWidget(self.requirement_combo)
+        root = diagram_root(node)
+        requirements = [
+            candidate for candidate in iter_diagram_nodes(root)
+            if candidate.n_type == "Requirement"
+        ]
+        self.requirements_by_id = {requirement.id: requirement for requirement in requirements}
 
         self.requirements_table = QTableWidget(0, 1)
-        self.requirements_table.setHorizontalHeaderLabels(["Linked Requirements"])
+        self.requirements_table.setHorizontalHeaderLabels(["Requirements Implemented"])
         self.requirements_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         requirements_layout.addWidget(self.requirements_table)
+        for requirement_id in getattr(node, "linked_requirements", []):
+            requirement = self.requirements_by_id.get(requirement_id)
+            label = (
+                node_display_path(requirement)
+                if requirement is not None
+                else f"Missing requirement [{requirement_id}]"
+            )
+            row = self.requirements_table.rowCount()
+            self.requirements_table.insertRow(row)
+            item = QTableWidgetItem(label)
+            item.setData(Qt.ItemDataRole.UserRole, requirement_id)
+            self.requirements_table.setItem(row, 0, item)
 
         requirement_btn_layout = QHBoxLayout()
         self.btn_add_requirement = QPushButton("Add Requirement")
+        self.btn_add_requirement.setEnabled(bool(requirements))
         self.btn_add_requirement.clicked.connect(self.add_linked_requirement)
         self.btn_remove_requirement = QPushButton("Remove Selected")
         self.btn_remove_requirement.clicked.connect(self.remove_linked_requirement)
@@ -804,18 +981,32 @@ class NodePropertiesDialog(QDialog):
             self.attribs_table.removeRow(current_row)
 
     def add_linked_requirement(self):
-        requirement_id = self.requirement_combo.currentData()
-        if not requirement_id:
+        if not self.requirements_by_id:
             return
-        linked_ids = [self.requirements_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
-                      for row in range(self.requirements_table.rowCount())]
-        if requirement_id in linked_ids:
+
+        dialog = RequirementSelectionDialog(
+            list(self.requirements_by_id.values()), self
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        row = self.requirements_table.rowCount()
-        self.requirements_table.insertRow(row)
-        item = QTableWidgetItem(self.requirement_combo.currentText())
-        item.setData(Qt.ItemDataRole.UserRole, requirement_id)
-        self.requirements_table.setItem(row, 0, item)
+
+        linked_ids = {
+            self.requirements_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+            for row in range(self.requirements_table.rowCount())
+            if self.requirements_table.item(row, 0)
+        }
+        for requirement_id in dialog.selected_requirement_ids():
+            if requirement_id in linked_ids:
+                continue
+            requirement = self.requirements_by_id.get(requirement_id)
+            if requirement is None:
+                continue
+            row = self.requirements_table.rowCount()
+            self.requirements_table.insertRow(row)
+            item = QTableWidgetItem(node_display_path(requirement))
+            item.setData(Qt.ItemDataRole.UserRole, requirement_id)
+            self.requirements_table.setItem(row, 0, item)
+            linked_ids.add(requirement_id)
 
     def remove_linked_requirement(self):
         current_row = self.requirements_table.currentRow()
@@ -874,7 +1065,20 @@ class DrawingCanvas(QWidget):
         super().__init__()
         self.status_callback = status_callback
         self.theme = ThemeManager(theme_path="themes.json")
+        self.move_in_steps = False
+        self.compact_state_machines = False
         self.init()
+        self.breadcrumb_label = QLabel(self)
+        self.breadcrumb_label.setTextFormat(Qt.TextFormat.RichText)
+        self.breadcrumb_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.LinksAccessibleByMouse
+        )
+        self.breadcrumb_label.setOpenExternalLinks(False)
+        self.breadcrumb_label.setWordWrap(False)
+        self.breadcrumb_label.setStyleSheet("QLabel { background: transparent; }")
+        self.breadcrumb_label.linkActivated.connect(self.navigate_to_breadcrumb)
+        self.breadcrumb_label.move(15, 4)
+        self.update_breadcrumb()
     
     def init(self):
         self.root_container = ec.Node(QRectF(10,10,100,100), "System", None)
@@ -886,6 +1090,7 @@ class DrawingCanvas(QWidget):
         self.redo_stack = []
         
         self.modified = False
+        self.drag_remainder = QPointF(0.0, 0.0)
         
         #self.selected_node_index = None  #TODO Remove this one when multiple selection is working
         self.selected_indices = []       # List of selected node indices
@@ -925,6 +1130,43 @@ class DrawingCanvas(QWidget):
     def active_list(self):
         return self.current_parent.children if self.current_parent else self.root_container.children
 
+    def update_breadcrumb(self):
+        nodes = []
+        node = self.current_parent or self.root_container
+        while node is not None:
+            nodes.append(node)
+            node = node.parent
+        nodes.reverse()
+
+        color = self.theme.get_color("Global", "path_color").name()
+        links = [
+            f'<a href="{html.escape(node.id, quote=True)}" '
+            f'style="color:{color}; text-decoration:underline;">'
+            f'{html.escape(node.label)}</a>'
+            for node in nodes
+        ]
+        breadcrumb = "&gt;&gt; " + " &gt;&gt; ".join(links)
+        if self.breadcrumb_label.text() != breadcrumb:
+            self.breadcrumb_label.setText(breadcrumb)
+            self.breadcrumb_label.adjustSize()
+
+    def navigate_to_breadcrumb(self, node_id):
+        target = next(
+            (node for node in iter_diagram_nodes(self.root_container) if node.id == node_id),
+            None
+        )
+        if target is None:
+            self.status_callback("Unable to navigate to the selected breadcrumb.")
+            return
+
+        self.current_parent = target
+        self.zoom = 1.0
+        self.pan = QPointF(0.0, 0.0)
+        self.clear_selections()
+        self.status_callback(f"Navigated to: {target.label}")
+        self.update_breadcrumb()
+        self.update()
+
     def clear_selections(self):
         """Clears all selection state across nodes, transitions, and connections."""
         self.selected_indices.clear()
@@ -942,6 +1184,26 @@ class DrawingCanvas(QWidget):
         self.selected_transition = self.selected_transitions[-1] if self.selected_transitions else None
         self.selected_connection = self.selected_connections[-1] if self.selected_connections else None
         self.selected_link = self.selected_links[-1] if self.selected_links else None
+
+    def set_move_in_steps(self, enabled):
+        self.move_in_steps = enabled
+        self.drag_remainder = QPointF(0.0, 0.0)
+
+    def set_compact_state_machines(self, compact):
+        self.compact_state_machines = compact
+        self.update()
+
+    def get_drag_delta(self, delta):
+        if not self.move_in_steps:
+            return delta
+
+        self.drag_remainder += delta
+        snapped_delta = QPointF(
+            int(self.drag_remainder.x() / STEP_MOVE) * STEP_MOVE,
+            int(self.drag_remainder.y() / STEP_MOVE) * STEP_MOVE
+        )
+        self.drag_remainder -= snapped_delta
+        return snapped_delta
 
     def save_snapshot(self):
         """Captures a deep copy of the entire root container[cite: 152]."""
@@ -1160,7 +1422,15 @@ class DrawingCanvas(QWidget):
             #is_selected = (i == self.selected_node_index)
             is_selected = (i in self.selected_indices or i == self.selected_node_index)
             
-            node.draw(painter, self.theme, is_selected)
+            if isinstance(node, ec.State):
+                node.draw(
+                    painter,
+                    self.theme,
+                    is_selected,
+                    show_actions=not self.compact_state_machines
+                )
+            else:
+                node.draw(painter, self.theme, is_selected)
             
             # 2. Draw Miniature Representation
             if node.children and not is_mini:
@@ -1222,7 +1492,15 @@ class DrawingCanvas(QWidget):
             # 6. Render Process and State Nodes (excluding boundary Port nodes)
             for child in parent_node.children:
                 #if getattr(child, 'n_type', '') != "Port":
-                child.draw(painter, self.theme, is_selected=False)
+                if isinstance(child, ec.State):
+                    child.draw(
+                        painter,
+                        self.theme,
+                        is_selected=False,
+                        show_actions=not self.compact_state_machines
+                    )
+                else:
+                    child.draw(painter, self.theme, is_selected=False)
 
         painter.restore()
 
@@ -1286,6 +1564,18 @@ class DrawingCanvas(QWidget):
         else:
             return None, None, None
 
+    def transition_text_lines(self, transition, show_actions=None):
+        if show_actions is None:
+            show_actions = not self.compact_state_machines
+
+        text_lines = [transition.label]
+        if show_actions:
+            text_lines.extend(
+                f"[{line}]" for line in (transition.condition.splitlines() or [""])
+            )
+            text_lines.extend(transition.action.splitlines() or [""])
+        return text_lines
+
     def transition_text_rect(self, id_map, transition):
         """Calculates the bounding rectangle of the text shown in a transition."""
         path, cp, edge = self.transition_path(id_map, transition)
@@ -1296,11 +1586,7 @@ class DrawingCanvas(QWidget):
         # These constants should match the drawing offsets in draw_transitions 
         font_metrics = self.fontMetrics()
         
-        condition_lines = transition.condition.splitlines() or [""]
-        action_lines = transition.action.splitlines() or [""]
-        text_lines = [transition.label]
-        text_lines.extend(f"[{line}]" for line in condition_lines)
-        text_lines.extend(action_lines)
+        text_lines = self.transition_text_lines(transition)
         max_w = max(font_metrics.horizontalAdvance(line) for line in text_lines)
         total_h = len(text_lines) * font_metrics.lineSpacing()
         
@@ -1480,7 +1766,7 @@ class DrawingCanvas(QWidget):
 
         return None
 
-    def draw_transitions(self, painter, id_map, transitions):
+    def draw_transitions(self, painter, id_map, transitions, show_actions=None):
         painter.save()
         color = Qt.GlobalColor.blue
         color = self.theme.get_pen("Transition", False).color()
@@ -1509,9 +1795,7 @@ class DrawingCanvas(QWidget):
                                 
                 # 6. Draw Labels
                 font_metrics = painter.fontMetrics()
-                text_lines = [tr.label]
-                text_lines.extend(f"[{line}]" for line in (tr.condition.splitlines() or [""]))
-                text_lines.extend(tr.action.splitlines() or [""])
+                text_lines = self.transition_text_lines(tr, show_actions)
                 text_rect = QRectF(cp.x(), cp.y() - font_metrics.ascent(),
                                 max(font_metrics.horizontalAdvance(line) for line in text_lines) + 5,
                                 len(text_lines) * font_metrics.lineSpacing())
@@ -1564,9 +1848,12 @@ class DrawingCanvas(QWidget):
         dialog = NodePropertiesDialog(node)
         if dialog.exec():
             data = dialog.get_data()
+            if data["linked_requirements"] != getattr(node, "linked_requirements", []):
+                self.save_snapshot()
             node.label = data["label"]
             node.description = data["description"]
             node.calculator = data["calc"]
+            node.linked_requirements = data["linked_requirements"]
             # Update Attributes
             node.attributes = [ec.Attribute(name, value) for name, value in data["attributes"]]
             
@@ -1595,14 +1882,7 @@ class DrawingCanvas(QWidget):
         # 1. Build a local ID map of active elements for transition lookup
         id_map = {node.id: node for node in self.active_list}
 
-        # Path/Breadcrumb helper
-        curr = self.current_parent
-        path=""
-        while curr:
-            path = curr.label + ">>" + path
-            curr = curr.parent
-        painter.setPen(self.theme.get_color("Global","path_color"))
-        painter.drawText(15, 25, f">> {path}")
+        self.update_breadcrumb()
 
         # --- APPLY ZOOM ---
         painter.save() # Save the state to restore it later if needed
@@ -1647,6 +1927,7 @@ class DrawingCanvas(QWidget):
         current_raw_pos = event.position()
         pos = current_raw_pos / self.zoom - self.pan
         self.last_drag_pos = pos
+        self.drag_remainder = QPointF(0.0, 0.0)
 
         # Detect selection modifier (Shift or Ctrl)
         multi_select = bool(event.modifiers() & (Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier))
@@ -1877,38 +2158,62 @@ class DrawingCanvas(QWidget):
                 new_right = target_rect.right()
                 new_top = target_rect.top()
                 new_bottom = target_rect.bottom()
+                resize_delta = self.get_drag_delta(delta)
 
                 if "right" in self.active_handle:
-                    new_right = max(pos.x(), target_rect.left() + MIN_OBJECT_SIZE)
+                    proposed_right = (
+                        target_rect.right() + resize_delta.x()
+                        if self.move_in_steps else pos.x()
+                    )
+                    new_right = max(proposed_right, target_rect.left() + MIN_OBJECT_SIZE)
                 if "left" in self.active_handle:
-                    new_left = min(pos.x(), target_rect.right() - MIN_OBJECT_SIZE)
+                    proposed_left = (
+                        target_rect.left() + resize_delta.x()
+                        if self.move_in_steps else pos.x()
+                    )
+                    new_left = min(proposed_left, target_rect.right() - MIN_OBJECT_SIZE)
                 if "bottom" in self.active_handle:
-                    new_bottom = max(pos.y(), target_rect.top() + MIN_OBJECT_SIZE)
+                    proposed_bottom = (
+                        target_rect.bottom() + resize_delta.y()
+                        if self.move_in_steps else pos.y()
+                    )
+                    new_bottom = max(proposed_bottom, target_rect.top() + MIN_OBJECT_SIZE)
                 if "top" in self.active_handle:
-                    new_top = min(pos.y(), target_rect.bottom() - MIN_OBJECT_SIZE)
+                    proposed_top = (
+                        target_rect.top() + resize_delta.y()
+                        if self.move_in_steps else pos.y()
+                    )
+                    new_top = min(proposed_top, target_rect.bottom() - MIN_OBJECT_SIZE)
 
                 target_rect.setLeft(new_left)
                 target_rect.setRight(new_right)
                 target_rect.setTop(new_top)
                 target_rect.setBottom(new_bottom)
+                self.last_drag_pos = pos
                 self.update()
                 self.modified = True
                 return
 
         # 2. Transition Pivot Moving
         elif self.is_moving_pivot and self.selected_transition:
-            self.selected_transition.pivot_point = pos
+            if self.move_in_steps:
+                self.selected_transition.pivot_point += self.get_drag_delta(delta)
+                self.last_drag_pos = pos
+            else:
+                self.selected_transition.pivot_point = pos
+            self.modified = True
             self.update()
             return
 
         # 3. Group / Single Node Dragging
         elif self.is_dragging:
+            drag_delta = self.get_drag_delta(delta)
             for idx in self.selected_indices:
                 if idx < len(self.active_list):
-                    self.active_list[idx].rect.translate(delta.x(), delta.y())
+                    self.active_list[idx].rect.translate(drag_delta.x(), drag_delta.y())
 
             for tr in self.selected_transitions:
-                tr.pivot_point += delta
+                tr.pivot_point += drag_delta
 
             self.last_drag_pos = pos
             self.update()
@@ -2049,12 +2354,13 @@ class DrawingCanvas(QWidget):
         self.structure_changed.emit()
 
     def add_svg(self):
-        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
+        path, _ = QFileDialog.getOpenFileName(self, "Open SVG file", "", "SVG (*.svg)")
+        if not path:
+            return
 
+        self.save_snapshot() # Capture state BEFORE addition for Undo/Redo functionality
         current_pos = self.mapFromGlobal(QCursor.pos()) / self.zoom
         rect = QRectF(current_pos.x()- self.pan.x(), current_pos.y()- self.pan.y(), 120, 80)
-
-        path, _ = QFileDialog.getOpenFileName(self, "Open SVG file", "", "SVG (*.svg)")
         file_name = os.path.basename(path)
         new_node = ec.SvgNode(rect, file_name, self.current_parent, path)
         self.active_list.append(new_node)
@@ -2244,8 +2550,17 @@ class DrawingCanvas(QWidget):
             for child in node.children:
                 repair_nested_connections(child)
 
+        def repair_linked_requirements(node):
+            node.linked_requirements = [
+                id_map.get(requirement_id, requirement_id)
+                for requirement_id in getattr(node, "linked_requirements", [])
+            ]
+            for child in node.children:
+                repair_linked_requirements(child)
+
         for node in clip.get("nodes", []):
             repair_nested_connections(node)
+            repair_linked_requirements(node)
 
         # 2. Repair internal links and paste items
         pasted_node_indices = []
@@ -2316,6 +2631,17 @@ class DrawingCanvas(QWidget):
             for i in sorted(set(self.selected_indices), reverse=True):
                 if i < len(self.active_list):
                     removed = self.active_list.pop(i)
+                    removed_requirement_ids = {
+                        node.id for node in iter_diagram_nodes(removed)
+                        if node.n_type == "Requirement"
+                    }
+                    if removed_requirement_ids:
+                        for node in iter_diagram_nodes(self.root_container):
+                            node.linked_requirements = [
+                                requirement_id
+                                for requirement_id in getattr(node, "linked_requirements", [])
+                                if requirement_id not in removed_requirement_ids
+                            ]
                     # Clean up orphaned transitions and connections and links referencing removed node
                     if self.current_parent:
                         self.current_parent.transitions = [
@@ -2471,36 +2797,75 @@ class MainWindow(QMainWindow):
         # --- 1. LEFT SIDEBAR: Diagram Tree Panel ---
         self.tree_panel = QWidget()
         self.tree_panel.setVisible(False)  # Hidden by default, toggled with Ctrl+T
+        self.tree_panel.setMinimumWidth(155)
+        self.tree_panel.setMaximumWidth(230)
         left_layout = QVBoxLayout(self.tree_panel)
+        left_layout.setContentsMargins(6, 6, 6, 6)
+        left_layout.setSpacing(5)
         left_layout.addWidget(QLabel("<b>Diagram Structure</b>"))
 
-        # Up and Down Buttons ---
-        btn_layout = QHBoxLayout()
-        self.btn_tree_up = QPushButton("▲ Up")
+        tree_controls_layout = QHBoxLayout()
+        tree_controls_layout.setSpacing(3)
+        self.btn_tree_up = QToolButton()
+        self.btn_tree_up.setText("↑")
+        self.btn_tree_up.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.btn_tree_up.setToolTip("Move selected item up")
+        self.btn_tree_up.setAccessibleName("Move selected item up")
+        self.btn_tree_up.setAutoRaise(True)
+        self.btn_tree_up.setFixedSize(28, 26)
         self.btn_tree_up.clicked.connect(self.move_tree_item_up)
-        self.btn_tree_down = QPushButton("▼ Down")
+        self.btn_tree_down = QToolButton()
+        self.btn_tree_down.setText("↓")
+        self.btn_tree_down.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.btn_tree_down.setToolTip("Move selected item down")
+        self.btn_tree_down.setAccessibleName("Move selected item down")
+        self.btn_tree_down.setAutoRaise(True)
+        self.btn_tree_down.setFixedSize(28, 26)
         self.btn_tree_down.clicked.connect(self.move_tree_item_down)
-        btn_layout.addWidget(self.btn_tree_up)
-        btn_layout.addWidget(self.btn_tree_down)
-        left_layout.addLayout(btn_layout)
+        tree_controls_layout.addWidget(self.btn_tree_up)
+        tree_controls_layout.addWidget(self.btn_tree_down)
+        tree_controls_layout.addStretch()
 
         filt_layout = QHBoxLayout()
+        filt_layout.setSpacing(4)
         self.filt_combo = QComboBox()
         self.filt_text = QLabel("Filter:")
         filt_layout.addWidget(self.filt_text)
-        self.filt_combo.addItems(["All", "Processes&States"])
+        self.filt_combo.addItem("All items", None)
+        self.filt_combo.addItem("Processes & States", "Processes&States")
+        self.filt_combo.setMinimumContentsLength(10)
+        self.filt_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.filt_combo.setToolTip("Filter the diagram tree")
         self.filt_combo.currentIndexChanged.connect(self.apply_tree_filter)
-        filt_layout.addWidget(self.filt_combo)
-        self.btn_collapse_all = QPushButton("➖ Collapse All")
+        filt_layout.addWidget(self.filt_combo, 1)
+
+        self.btn_collapse_all = QToolButton()
+        self.btn_collapse_all.setText("−")
+        self.btn_collapse_all.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.btn_collapse_all.setToolTip("Collapse all tree items")
+        self.btn_collapse_all.setAccessibleName("Collapse all tree items")
+        self.btn_collapse_all.setAutoRaise(True)
+        self.btn_collapse_all.setFixedSize(28, 26)
         self.btn_collapse_all.clicked.connect(self.collapse_all_tree_items)
-        self.btn_expand_all = QPushButton("➕ Expand All")
+        self.btn_expand_all = QToolButton()
+        self.btn_expand_all.setText("+")
+        self.btn_expand_all.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.btn_expand_all.setToolTip("Expand all tree items")
+        self.btn_expand_all.setAccessibleName("Expand all tree items")
+        self.btn_expand_all.setAutoRaise(True)
+        self.btn_expand_all.setFixedSize(28, 26)
         self.btn_expand_all.clicked.connect(self.expand_all_tree_items)
-        filt_layout.addWidget(self.btn_collapse_all)
-        filt_layout.addWidget(self.btn_expand_all)
+        tree_controls_layout.addWidget(self.btn_collapse_all)
+        tree_controls_layout.addWidget(self.btn_expand_all)
+        left_layout.addLayout(tree_controls_layout)
         left_layout.addLayout(filt_layout)
 
         self.tree_view = QTreeView()
         self.tree_view.setHeaderHidden(True)
+        self.tree_view.setIndentation(14)
+        self.tree_view.setUniformRowHeights(True)
         self.tree_model = QStandardItemModel()
         self.tree_view.setModel(self.tree_model)
         self.tree_view.clicked.connect(self.on_tree_node_selected)
@@ -2538,7 +2903,7 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(self.sidebar)
 
         # Set initial sizes (Canvas gets more space than Treeview and Library)
-        self.splitter.setSizes([150, 700, 200, 200])
+        self.splitter.setSizes([180, 720, 200])
 
         # Add the splitter to the main layout
         main_layout.addWidget(self.splitter)
@@ -2589,6 +2954,9 @@ class MainWindow(QMainWindow):
         doc_gen_action.setShortcut("Ctrl+Shift+D")
         doc_gen_action.triggered.connect(self.doc_gen_html)
 
+        requirements_sheet_action = QAction("Requirements Sheet...", self)
+        requirements_sheet_action.triggered.connect(self.show_requirements_sheet)
+
         code_gen_action = QAction("Code generation", self)
         code_gen_action.setShortcut("Ctrl+Shift+C")
         code_gen_action.triggered.connect(self.code_gen)
@@ -2609,6 +2977,7 @@ class MainWindow(QMainWindow):
         file_menu.addAction(save_action)
         file_menu.addAction(save_as_action)
         file_menu.addAction(doc_gen_action)
+        file_menu.addAction(requirements_sheet_action)
         file_menu.addAction(code_gen_action)
         file_menu.addAction(properties_action)        
         file_menu.addSeparator()
@@ -2758,6 +3127,13 @@ class MainWindow(QMainWindow):
         zoom_down = QAction("&Zoom -", self)
         zoom_down.setShortcut("Ctrl+-")
         zoom_down.triggered.connect(self.zoom_out)
+        move_in_steps_act = QAction(f"Move Objects in {STEP_MOVE}-Pixel Steps", self, checkable=True)
+        move_in_steps_act.toggled.connect(self.canvas.set_move_in_steps)
+        compact_state_machines_act = QAction("Compact State Machines", self, checkable=True)
+        compact_state_machines_act.setShortcut("Ctrl+Shift+C")
+        compact_state_machines_act.setStatusTip("Hide action text in states and transitions")
+        compact_state_machines_act.toggled.connect(self.canvas.set_compact_state_machines)
+
         show_library = QAction("Show &Library", self, checkable=True)
         show_library.setShortcut("Ctrl+L")
         show_library.triggered.connect(self.show_lib)
@@ -2773,6 +3149,8 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(zoom_100)
         edit_menu.addAction(zoom_up)
         edit_menu.addAction(zoom_down)
+        edit_menu.addAction(move_in_steps_act)
+        edit_menu.addAction(compact_state_machines_act)
         edit_menu.addAction(show_tree_act)
         edit_menu.addAction(show_library)
         edit_menu.addAction(show_calc)
@@ -3039,7 +3417,7 @@ class MainWindow(QMainWindow):
         # If using a QSplitter, you may want to refresh the sizes
         if visible:
             # Restore a reasonable size if it was collapsed
-            self.splitter.setSizes([150, 700, 200, 200])
+            self.splitter.setSizes([180, 720, 200])
 
     def apply_tree_filter(self):
         """Applies the selected filter to the tree view and refreshes it."""
@@ -3050,7 +3428,7 @@ class MainWindow(QMainWindow):
         self.tree_panel.setVisible(visible)
         if visible:
             self.populate_diagram_tree()
-            self.splitter.setSizes([150, 700, 200, 200])
+            self.splitter.setSizes([180, 720, 200])
 
     def toggle_mcp_server(self, start):
         """Starts or stops the MCP server thread."""
@@ -3080,7 +3458,7 @@ class MainWindow(QMainWindow):
         root_item.setEditable(False)
         self.tree_model.appendRow(root_item)
 
-        if self.filt_combo.currentText() == "Processes&States":
+        if self.filt_combo.currentData() == "Processes&States":
             filter_list = ["Process", "State"]
         else:
             filter_list = None  # Show all types
@@ -3225,6 +3603,10 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage,
         )
 
+    def show_requirements_sheet(self):
+        dialog = RequirementsSheetDialog(self.canvas.root_container, self)
+        dialog.exec()
+
     def properties(self):
         self.canvas.open_properties_dialog(self.canvas.root_container)
 
@@ -3288,6 +3670,9 @@ class MainWindow(QMainWindow):
             })
             description_el = ET.SubElement(n_el, "Description")
             description_el.text = node.description # Element text preserves newlines better than attributes
+
+            for requirement_id in getattr(node, "linked_requirements", []):
+                ET.SubElement(n_el, "LinkedRequirement", {"id": str(requirement_id)})
             
             # --- SAVE ATTRIBUTES ---
             for attr in node.attributes:
@@ -3307,9 +3692,6 @@ class MainWindow(QMainWindow):
                 n_el.set("init_action", node.init_action)
                 init_action_el = ET.SubElement(n_el, "InitAction")
                 init_action_el.text = node.init_action # Element text preserves newlines better than attributes
-            elif node.n_type == "SvgNode":
-                svg_data_el = ET.SubElement(n_el, "SvgData")
-                svg_data_el.text = getattr(node, "svg_data", "")
             elif node.n_type == "Port":
                 n_el.set("direction", node.direction)
                 n_el.set("class", node.n_class)
@@ -3374,6 +3756,11 @@ class MainWindow(QMainWindow):
         p.label = el.get("label")
         description_tag = el.find("Description")
         p.description = description_tag.text if description_tag is not None else el.get("description", "")
+        p.linked_requirements = [
+            requirement_el.get("id")
+            for requirement_el in el.findall("LinkedRequirement")
+            if requirement_el.get("id")
+        ]
         
         # Load attributes
         p.attributes = []
@@ -3429,18 +3816,19 @@ class MainWindow(QMainWindow):
                     node.n_class = n_el.get("class", "int")
                 elif tag == "SvgNode":
                     node = ec.SvgNode(r, n_el.get("label"), parent=p)
-                    svg_data_tag = n_el.find("SvgData")
-                    if svg_data_tag is not None and svg_data_tag.text:
-                        node.svg_data = svg_data_tag.text
-                    else:
-                        # Backward compatibility: load from filename if present
-                        filename = n_el.get("filename", "")
-                        if filename and os.path.exists(filename):
-                            with open(filename, "r", encoding="utf-8") as f:
-                                node.svg_data = f.read()
 
                 # RECURSION
                 node.children = self.parse_recursive(n_el, node)
+                if tag == "SvgNode":
+                    svg_data_tag = n_el.find("SvgData")
+                    if svg_data_tag is not None and svg_data_tag.text:
+                        node.description = svg_data_tag.text
+                    else:
+                        # Backward compatibility for SVGs stored by filename.
+                        filename = n_el.get("filename", "")
+                        if filename and os.path.exists(filename):
+                            with open(filename, "r", encoding="utf-8") as f:
+                                node.description = f.read()
                 # Add the node to the parent's children list
                 nodes.append(node)
 
