@@ -1,7 +1,106 @@
 # EdiPro
 
-EdiPro is a hierarchical embedded-systems modeling and code-generation tool,
-written in Python and Qt6.
+EdiPro is a desktop application for designing hierarchical embedded systems,
+combining data-flow diagrams, nested processes, and finite-state-machine
+models. It is built with Python and Qt6 and uses `.xdi` XML files as its
+portable project format.
+
+EdiPro supports the complete transition from design to implementation:
+
+- Model system structure as a nested hierarchy of processes.
+- Describe continuous behavior with actions and local registers.
+- Define interfaces with input and output ports.
+- Connect processes through data channels.
+- Design sequential behavior with states and conditional transitions.
+- Link direct events between nodes and build requirement traceability.
+- Generate source code and HTML documentation from the same model.
+- Collaborate through approved local-network remote sessions.
+
+## Modeling concepts
+
+An EdiPro document is organized as a tree with a root process at its top.
+Processes can contain other processes, states, ports, registers, connections,
+links, requirements, text notes, and SVG drawings.
+
+The execution model separates structural organization from implementation:
+
+- **Processes** represent subsystems or concurrent task units.
+- **Ports** define typed input and output interfaces.
+- **Registers** provide process-local storage.
+- **States** describe discrete operating modes.
+- **Transitions** move between states when a condition becomes true.
+- **Connections** route data between ports or registers.
+- **Links** provide direct event-style relationships between nodes.
+- **Requirements** capture design requirements and trace them to implementing
+  nodes.
+
+Nested processes can be opened directly from the canvas. Breadcrumb navigation
+makes it possible to move between a subsystem and any of its parents.
+
+## Diagram editor
+
+The Qt6 editor provides:
+
+- Multiple document tools and undo/redo history.
+- A diagram tree for navigating and filtering the model hierarchy.
+- Copy, cut, paste, selection, alignment, distribution, and image export.
+- Zooming, panning, and configurable object movement in stepped increments.
+- Editable properties for nodes, states, transitions, connections, links,
+  requirements, and SVG drawings.
+- Compact state-machine views for large or highly detailed diagrams.
+- Configurable themes and a real-time calculation pane.
+- Library loading for reusing existing `.xdi` components.
+
+Models can be saved as `.xdi` files and documented in HTML. SVG drawings are
+stored in the model so diagrams remain portable.
+
+## Code generation
+
+EdiPro separates the diagram from the implementation by using adaptable coder
+modules. The project includes generators for:
+
+- General C-style embedded code.
+- FreeRTOS-oriented applications.
+- PLC/SCL projects.
+- Python applications.
+- Mindmap-style HTML views.
+
+Generators read the `.xdi` model and write output for the selected project or
+target. Coder modules can be copied and adapted for another language,
+architecture, operating system, framework, or application domain.
+
+## Requirements and documentation
+
+Requirements can be created in the diagram and linked to one or more nodes.
+The Requirements Sheet displays all requirements, the nodes that implement
+them, and unlinked requirements. It can export the traceability report as CSV.
+
+The HTML documentation generator uses the model hierarchy and node descriptions
+to produce a readable report suitable for design review and publication.
+
+## File format
+
+An `.xdi` file is a well-formed XML document. `EdiPro.xsd` documents the schema,
+and the model structure is designed to be inspectable and maintainable by both
+people and external tools.
+
+## Running and building
+
+Run the application from source with:
+
+```sh
+python EdiPro.pyw
+```
+
+The application uses PyQt6 and Qt components included in the project's
+Python environment. `make.bat` shows the Windows release-build flow using
+PyInstaller and 7-Zip.
+
+Run the focused test suite with:
+
+```sh
+python -m unittest discover -s tests
+```
 
 ## Remote sessions and CLI
 
