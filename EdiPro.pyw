@@ -1,12 +1,13 @@
 # EdiPro - Dataflow & StateMachine Diagram Editor with code generation
 # Author: Jordi Aubert, 2026
-VERSION = 0.91
+VERSION = 0.99
 
-import sys, os, math, uuid, shutil, importlib.util, datetime, csv, html
+import sys, os, math, uuid, shutil, importlib.util, datetime, csv, html, re, time
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 import copy
 import json
+from urllib.parse import urlparse
 from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QTableWidget, QTableWidgetItem, QHeaderView,
                              QPushButton, QMessageBox, QInputDialog, QHBoxLayout, QGridLayout, QHeaderView,
                              QFileDialog, QStatusBar, QDialog, QTabWidget, QLineEdit, QTextEdit,
@@ -15,18 +16,22 @@ from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QT
 from PyQt6.QtGui import (QCursor, QPainter, QColor, QPen, QBrush, QAction, QPainterPath, QPolygonF, QPixmap,
                             QPainterPathStroker, QFont, QStandardItemModel, QStandardItem)
 from PyQt6.QtCore import Qt, QRectF, QPointF, QLine, QBuffer, QIODevice, pyqtSignal, QByteArray
+from PyQt6.QtCore import QThread, QTimer
 from PyQt6.QtSvg import QSvgRenderer
 import edi_license
 import EdiClasses as ec
 import EdiDocGen
-#MCP server imports
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from PyQt6.QtCore import QThread, pyqtSignal
+from edipro_remote import (
+    RemoteClientSession,
+    RemoteConflictError,
+    RemoteError,
+    RemoteHTTPError,
+    RemoteMaster,
+)
 
 #----- ISSUES
 
 #------ NEW FEATURES
-#TODO When showing miniature: wire input_and output ports from the bounding box position, instead from the actual position of the ports, so that miniature is more compact
 
 #-----DONE
 #DONE When exported to HTML, export minatures as well
@@ -79,6 +84,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 HANDLE_SIZE = 6.0
 STEP_MOVE = 10
 MAX_UNDO_ACTIONS = 500
+REMOTE_POLL_INTERVAL = 2.0
 ZOOM_MAX = 5
 ZOOM_MIN = 0.25
 MINIATURE_SCALE_FACTOR = 0.95
@@ -2643,49 +2649,57 @@ class DrawingCanvas(QWidget):
         self.status_callback(f"Zoom: {self.zoom:.2f}")
         self.update()
 
-class EdiProAPIThread(QThread):
-    apply_xml_signal = pyqtSignal(str)
+class RemoteConnectWorker(QThread):
+    connected = pyqtSignal(object, object)
+    failed = pyqtSignal(str)
 
-    def __init__(self, main_window):
+    def __init__(self, server_url, name):
         super().__init__()
-        self.main_window = main_window
+        self.server_url = server_url
+        self.name = name
 
     def run(self):
-        thread_self = self
-        
-        class APIHandler(BaseHTTPRequestHandler):
-            def log_message(self, format, *args): 
-                pass # Suppress terminal logging to keep things clean
+        client = None
+        try:
+            client = RemoteClientSession(
+                self.server_url,
+                timeout=65,
+            )
+            client.connect(self.name)
+            model = client.get_model()
+            self.connected.emit(client, model)
+        except RemoteError as exc:
+            if client is not None:
+                try:
+                    client.disconnect()
+                except RemoteError:
+                    pass
+            self.failed.emit(str(exc))
 
-            def do_GET(self):
-                if self.path == '/diagram':
-                    self.send_response(200)
-                    self.send_header('Content-type', 'application/xml')
-                    self.end_headers()
-                    # Fetch canvas context
-                    xml_data = thread_self.main_window.get_canvas_xml()
-                    self.wfile.write(xml_data.encode('utf-8'))
-                else:
-                    self.send_response(404)
-                    self.end_headers()
 
-            def do_POST(self):
-                if self.path == '/diagram':
-                    content_length = int(self.headers.get('Content-Length', 0))
-                    post_data = self.rfile.read(content_length).decode('utf-8')
-                    self.send_response(200)
-                    self.send_header('Content-type', 'text/plain')
-                    self.end_headers()
-                    
-                    # Safely emit signal to update PyQt GUI on the main thread
-                    thread_self.apply_xml_signal.emit(post_data)
-                    self.wfile.write(b"Success")
-                else:
-                    self.send_response(404)
-                    self.end_headers()
+class RemoteCommandWorker(QThread):
+    completed = pyqtSignal(object, object, object)
 
-        server = HTTPServer(('127.0.0.1', 8080), APIHandler)
-        server.serve_forever()
+    def __init__(self, client, command, expected_revision, xml=None):
+        super().__init__()
+        self.client = client
+        self.command = command
+        self.expected_revision = expected_revision
+        self.xml = xml
+
+    def run(self):
+        try:
+            if self.command == "poll":
+                result = self.client.get_model()
+            else:
+                result = self.client.command(
+                    self.command,
+                    self.expected_revision,
+                    self.xml,
+                )
+            self.completed.emit(self.command, result, None)
+        except RemoteError as exc:
+            self.completed.emit(self.command, None, exc)
 
 class MainWindow(QMainWindow):
 
@@ -2808,6 +2822,21 @@ class MainWindow(QMainWindow):
         self.canvas.root_container.attributes.append(ec.Attribute("Coder","EdiCoder.py"))
         self.canvas.root_container.attributes.append(ec.Attribute("Author",os.getlogin()))
         self.canvas.structure_changed.connect(self.on_structure_changed)
+        self.remote_server = None
+        self.remote_client = None
+        self.remote_connect_worker = None
+        self.remote_command_worker = None
+        self.remote_mode = False
+        self.remote_revision = None
+        self.remote_last_xml = None
+        self.remote_command_xml = None
+        self.remote_sync_busy = False
+        self.remote_save_pending = False
+        self.remote_last_poll = 0.0
+        self.remote_timer = QTimer(self)
+        self.remote_timer.setInterval(500)
+        self.remote_timer.timeout.connect(self.process_remote_events)
+        self.remote_timer.start()
 
         # Add widgets to the splitter instead of the layout directly
         self.splitter.addWidget(self.tree_panel)
@@ -2836,11 +2865,6 @@ class MainWindow(QMainWindow):
             self.path = sys.argv[1]
             self.file_open()
 
-        # Start Local API Bridge for MCP Server
-        self.api_thread = EdiProAPIThread(self)
-        self.api_thread.apply_xml_signal.connect(self.apply_api_xml)
-        #self.api_thread.start()
-
     def create_menus(self):
         menu_bar = self.menuBar()
 
@@ -2861,6 +2885,10 @@ class MainWindow(QMainWindow):
         save_as_action = QAction("Save as...", self)
         save_as_action.setShortcut("Ctrl+Shift+S")
         save_as_action.triggered.connect(self.file_save_as)
+        self.new_action = new_action
+        self.open_action = open_action
+        self.save_action = save_action
+        self.save_as_action = save_as_action
         
         doc_gen_action = QAction("HTML Doc generation", self)
         doc_gen_action.setShortcut("Ctrl+Shift+D")
@@ -2879,10 +2907,16 @@ class MainWindow(QMainWindow):
         exit_action = QAction("&Exit", self)
         exit_action.triggered.connect(self.close)
 
-        #MCP Server menu option
-        show_ai_act = QAction("Start MCP Server", self, checkable=True)
-        show_ai_act.setShortcut("Ctrl+M")
-        show_ai_act.triggered.connect(self.toggle_mcp_server)
+        host_remote_action = QAction("Host Remote Session...", self)
+        host_remote_action.triggered.connect(self.host_remote_session)
+        self.host_remote_action = host_remote_action
+        connect_remote_action = QAction("Connect to Server...", self)
+        connect_remote_action.triggered.connect(self.connect_to_server)
+        self.connect_remote_action = connect_remote_action
+        disconnect_remote_action = QAction("Disconnect from Server", self)
+        disconnect_remote_action.setEnabled(False)
+        disconnect_remote_action.triggered.connect(self.disconnect_from_server)
+        self.disconnect_remote_action = disconnect_remote_action
 
         file_menu.addAction(new_action)
         file_menu.addAction(open_action)
@@ -2893,7 +2927,9 @@ class MainWindow(QMainWindow):
         file_menu.addAction(code_gen_action)
         file_menu.addAction(properties_action)        
         file_menu.addSeparator()
-        file_menu.addAction(show_ai_act)
+        file_menu.addAction(host_remote_action)
+        file_menu.addAction(connect_remote_action)
+        file_menu.addAction(disconnect_remote_action)
         file_menu.addSeparator()
         file_menu.addAction(exit_action)
 
@@ -3081,106 +3117,6 @@ class MainWindow(QMainWindow):
         about_act.triggered.connect(self.show_license)
         help_menu.addAction(about_act)
         
-    # Add these two new methods anywhere inside MainWindow:
-    def get_canvas_xml(self):
-        """Serializes the current canvas into XML for the MCP server."""
-        temp_root = ET.Element("CurrentContext")
-        
-        def build(el, node):
-            n_el = ET.SubElement(el, node.n_type, {
-                "id": node.id, "label": node.label,
-                "x": str(int(node.rect.x())), "y": str(int(node.rect.y())),
-                "w": str(int(node.rect.width())), "h": str(int(node.rect.height()))
-            })
-            description_el = ET.SubElement(n_el, "Description")
-            description_el.text = getattr(node, 'description', '')
-            
-            for attr in getattr(node, 'attributes', []):
-                ET.SubElement(n_el, "Attribute", {"name": attr.name, "value": str(attr.value)})
-                
-            if node.n_type == "Process" or node.n_type == "State":
-                action_el = ET.SubElement(n_el, "Action")
-                action_el.text = getattr(node, 'action', '')
-                if node.n_type == "State":
-                    n_el.set("initial", "1" if getattr(node, 'initial', False) else "0")
-                    init_action_el = ET.SubElement(n_el, "InitAction")
-                    init_action_el.text = getattr(node, 'init_action', '')
-            elif node.n_type == "Port" or node.n_type == "Register":
-                n_el.set("class", getattr(node, 'n_class', 'int'))
-                if node.n_type == "Port":
-                    n_el.set("direction", getattr(node, 'direction', 'IN'))
-                else:
-                    n_el.set("value", str(getattr(node, 'value', '0')))
-
-            for n in getattr(node, 'children', []):
-                build(n_el, n)
-                
-            for tr in getattr(node, 'transitions', []):
-                transition_el = ET.SubElement(n_el, "Transition", {
-                    "start_id": tr.start_id, "end_id": tr.end_id,
-                    "label": tr.label,
-                    "x": str(int(tr.pivot_point.x())), "y": str(int(tr.pivot_point.y()))
-                })
-                ET.SubElement(transition_el, "Condition").text = getattr(tr, 'condition', '')
-                ET.SubElement(transition_el, "Action").text = getattr(tr, 'action', '')
-                
-            for con in getattr(node, 'connections', []):
-                ET.SubElement(n_el, "Connection", {"start_id": con.start_id, "end_id": con.end_id})
-
-        parent_node = self.canvas.current_parent
-        for child in parent_node.children:
-            build(temp_root, child)
-            
-        # Also grab top-level transitions/connections
-        for tr in getattr(parent_node, 'transitions', []):
-            transition_el = ET.SubElement(temp_root, "Transition", {
-                "start_id": tr.start_id, "end_id": tr.end_id,
-                "label": tr.label, "x": str(int(tr.pivot_point.x())), "y": str(int(tr.pivot_point.y()))
-            })
-            ET.SubElement(transition_el, "Condition").text = getattr(tr, 'condition', '')
-            ET.SubElement(transition_el, "Action").text = getattr(tr, 'action', '')
-            
-        for con in getattr(parent_node, 'connections', []):
-            ET.SubElement(temp_root, "Connection", {"start_id": con.start_id, "end_id": con.end_id})
-
-        xml_bytes = ET.tostring(temp_root, encoding="utf-8")
-
-        #temp: write bytes to a temp.xdi file for debugging
-        with open("outgoing_mcp.xml", "wb") as f:
-            f.write(xml_bytes)
-
-        return minidom.parseString(xml_bytes).toprettyxml(indent="  ")
-
-    def apply_api_xml(self, xml_payload):
-        """Applies incoming XML from the MCP server to the canvas."""
-        try:
-            wrapped_xml = f"<TempRoot>{xml_payload}</TempRoot>"
-
-            #temp: write the incoming XML to a file for debugging
-            with open("incoming_mcp.xml", "w", encoding="utf-8") as f:
-                f.write(wrapped_xml)
-
-            temp_root = ET.fromstring(wrapped_xml)
-
-            self.canvas.save_snapshot()
-            
-            parent_node = self.canvas.current_parent
-            parent_node.children.clear()
-            parent_node.transitions.clear()
-            parent_node.connections.clear()
-            self.canvas.clear_selections()
-
-            new_children = self.parse_recursive(temp_root, parent_node)
-            parent_node.children.extend(new_children)
-
-            self.canvas.update()
-            self.populate_diagram_tree()
-            self.status_bar.showMessage("Canvas updated by MCP Client ✨", 4000)
-            
-        except Exception as e:
-            print(f"Error applying MCP XML: {e}")
-            self.status_bar.showMessage(f"MCP Parsing Error: {e}", 4000)
-
     def change_theme(self, name):
         self.canvas.theme.set_theme(name)
         # Update the preference object
@@ -3342,20 +3278,494 @@ class MainWindow(QMainWindow):
             self.populate_diagram_tree()
             self.splitter.setSizes([180, 720, 200])
 
-    def toggle_mcp_server(self, start):
-        """Starts or stops the MCP server thread."""
-        if start:
-            if not self.api_thread.isRunning():
-                self.api_thread.start()
-                self.status_bar.showMessage("MCP Server started on http://localhost:8000")
+    def host_remote_session(self):
+        if self.remote_server is not None or self.remote_mode:
+            QMessageBox.information(self, "Remote Session", "Disconnect the current remote session first.")
+            return
+
+        host_address, accepted = QInputDialog.getText(
+            self, "Host Remote Session", "Network interface and port (IP:port):", text="127.0.0.1:8085"
+        )
+
+        if not accepted:
+            return
+
+        host_address = host_address.strip()
+        host, separator, port_text = host_address.rpartition(":")
+        host = host.strip()
+        port_text = port_text.strip()
+        if not separator or not host or not port_text:
+            QMessageBox.critical(
+                self,
+                "Remote Session",
+                "Enter the IP address and port separated by ':', for example 127.0.0.1:8085.",
+            )
+            return
+
+        try:
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            QMessageBox.critical(
+                self,
+                "Remote Session",
+                "Port must be an integer from 1 to 65535.",
+            )
+            return
+
+        QMessageBox.information(
+            self,
+            "Unencrypted Remote Session",
+            "Remote traffic, including session tokens and diagram data, is not encrypted. "
+            "Only host on a trusted network.",
+        )
+
+        try:
+            server = RemoteMaster(
+                host,
+                port,
+                self.serialize_model_xml(),
+            )
+            server.start()
+        except (OSError, ValueError) as exc:
+            QMessageBox.critical(self, "Remote Session", f"Could not start server: {exc}")
+            return
+
+        self.remote_server = server
+        self.host_remote_action.setText("Stop Hosting Remote Session")
+        self.host_remote_action.triggered.disconnect()
+        self.host_remote_action.triggered.connect(self.stop_hosting_remote_session)
+        self.connect_remote_action.setEnabled(False)
+        self.status_bar.showMessage(
+            f"Remote session listening on {host}:{server.address[1]} (HTTP)"
+        )
+
+    def stop_hosting_remote_session(self):
+        if self.remote_server is None:
+            return
+        server = self.remote_server
+        self.remote_server = None
+        server.stop()
+        self.host_remote_action.setText("Host Remote Session...")
+        self.host_remote_action.triggered.disconnect()
+        self.host_remote_action.triggered.connect(self.host_remote_session)
+        self.connect_remote_action.setEnabled(True)
+        self.status_bar.showMessage("Remote session stopped.")
+
+    def connect_to_server(self):
+        if self.remote_mode or self.remote_connect_worker is not None or self.remote_server:
+            return
+        QMessageBox.warning(
+            self,
+            "Unencrypted Remote Session",
+            "Remote traffic, including session tokens and diagram data, is not encrypted. "
+            "Only connect over a trusted network.",
+        )
+
+        server_url, accepted = QInputDialog.getText(
+            self,
+            "Connect to Server",
+            "HTTP server address:",
+            text="http://",
+        )
+        if not accepted or not server_url.strip():
+            return
+        name, accepted = QInputDialog.getText(
+            self,
+            "Connect to Server",
+            "Client name:",
+            text=os.environ.get("USER", "EdiPro"),
+        )
+        if not accepted or not name.strip():
+            return
+        worker = RemoteConnectWorker(server_url.strip(), name.strip())
+        worker.connected.connect(self.on_remote_connected)
+        worker.failed.connect(self.on_remote_connect_failed)
+        worker.finished.connect(self.on_remote_connect_finished)
+        self.remote_connect_worker = worker
+        self.connect_remote_action.setEnabled(False)
+        self.status_bar.showMessage("Waiting for the master to approve the connection...")
+        worker.start()
+
+    def on_remote_connect_finished(self):
+        self.remote_connect_worker = None
+        self.connect_remote_action.setEnabled(self.remote_server is None and not self.remote_mode)
+
+    def on_remote_connect_failed(self, message):
+        self.status_bar.showMessage(f"Remote connection failed: {message}", 8000)
+
+    def on_remote_connected(self, client, model):
+        try:
+            self.load_model_xml(model["xml"])
+        except (ET.ParseError, ValueError, TypeError, AttributeError) as exc:
+            try:
+                client.disconnect()
+            except RemoteError:
+                pass
+            QMessageBox.critical(self, "Remote Session", f"The server sent an invalid model: {exc}")
+            return
+
+        self.remote_client = client
+        self.remote_mode = True
+        self.remote_revision = model["revision"]
+        self.remote_last_xml = model["xml"]
+        self.remote_command_xml = None
+        self.remote_sync_busy = False
+        self.remote_save_pending = False
+        self.remote_last_poll = time.monotonic()
+        self.path = ""
+        self.update_window_title()
+        self.canvas.modified = False
+        self.canvas.setEnabled(True)
+        self.new_action.setEnabled(False)
+        self.open_action.setEnabled(False)
+        self.save_as_action.setEnabled(False)
+        self.host_remote_action.setEnabled(False)
+        self.connect_remote_action.setEnabled(False)
+        self.disconnect_remote_action.setEnabled(not self.remote_sync_busy)
+        self.status_bar.showMessage("Connected to remote EdiPro model.")
+
+    def disconnect_from_server(self):
+        if self.remote_client is None:
+            return
+        client = self.remote_client
+        self.remote_client = None
+        self.remote_mode = False
+        self.remote_revision = None
+        self.remote_last_xml = None
+        self.remote_command_xml = None
+        self.remote_sync_busy = False
+        self.remote_save_pending = False
+        self.path = ""
+        self.update_window_title()
+        client.timeout = 3
+        try:
+            client.disconnect()
+        except RemoteError as exc:
+            self.status_bar.showMessage(f"Disconnected locally; server revocation failed: {exc}", 8000)
+        self.canvas.init()
+        self.canvas.update()
+        self.canvas.setEnabled(True)
+        self.new_action.setEnabled(True)
+        self.open_action.setEnabled(True)
+        self.save_as_action.setEnabled(True)
+        self.host_remote_action.setEnabled(True)
+        self.connect_remote_action.setEnabled(self.remote_server is None)
+        self.disconnect_remote_action.setEnabled(False)
+        self.populate_diagram_tree()
+        self.status_bar.showMessage("Disconnected. The remote model was cleared.")
+
+    def _drop_remote_connection(self, message):
+        client = self.remote_client
+        if client is not None:
+            client.token = None
+        self.remote_client = None
+        self.remote_mode = False
+        self.remote_revision = None
+        self.remote_last_xml = None
+        self.remote_command_xml = None
+        self.remote_sync_busy = False
+        self.remote_save_pending = False
+        self.path = ""
+        self.update_window_title()
+        self.canvas.init()
+        self.canvas.update()
+        self.new_action.setEnabled(True)
+        self.open_action.setEnabled(True)
+        self.save_as_action.setEnabled(True)
+        self.host_remote_action.setEnabled(True)
+        self.connect_remote_action.setEnabled(self.remote_server is None)
+        self.disconnect_remote_action.setEnabled(False)
+        self.populate_diagram_tree()
+        self.status_bar.showMessage(f"Remote connection closed: {message}", 8000)
+
+    def process_remote_events(self):
+        server = self.remote_server
+        if server is not None:
+            current_xml = self.serialize_model_xml()
+            server.update_model(current_xml)
+            for request in server.pending_connection_requests():
+                answer = QMessageBox.question(
+                    self,
+                    "Remote Connection Request",
+                    f"{request['name']} ({request['address']}) wants to connect. Approve?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                approved = answer == QMessageBox.StandardButton.Yes
+                if server.approve_connection(request["request_id"], approved):
+                    self.status_bar.showMessage(
+                        f"Approved {request['name']}." if approved else f"Denied {request['name']}.",
+                        4000,
+                    )
+
+            for request in server.pending_commands():
+                self.handle_remote_command(server, request)
+
+        if self.remote_mode and self.remote_client is not None and not self.remote_sync_busy:
+            current_xml = self.serialize_model_xml()
+            if current_xml != self.remote_last_xml:
+                self.start_remote_command("replace_model", current_xml)
+            elif time.monotonic() - self.remote_last_poll >= REMOTE_POLL_INTERVAL:
+                self.start_remote_command("poll")
+
+    def handle_remote_command(self, server, request):
+        if not server.claim_command(request):
+            return
+        if not server.is_authorized(request["token"]):
+            server.respond_to_command(request, 401, {"error": "Session was revoked."})
+            return
+
+        current_xml = self.serialize_model_xml()
+        current_revision = server.update_model(current_xml)
+        if request["expected_revision"] != current_revision:
+            server.respond_to_command(request, 409, {
+                "error": "Model revision conflict.",
+                "revision": current_revision,
+                "xml": current_xml,
+            })
+            return
+
+        if request["command"] == "replace_model":
+            try:
+                self.canvas.save_snapshot()
+                self.load_model_xml(
+                    request["xml"],
+                    modified=True,
+                    reset_history=False,
+                    preserve_view=True,
+                )
+                model_xml = self.serialize_model_xml()
+                revision = server.update_model(model_xml)
+            except (ET.ParseError, ValueError, TypeError, AttributeError) as exc:
+                server.respond_to_command(request, 400, {"error": f"Invalid model XML: {exc}"})
+                return
+            server.respond_to_command(request, 200, {
+                "revision": revision,
+                "xml": model_xml,
+            })
+            self.status_bar.showMessage("Remote client updated the model.", 3000)
+            return
+
+        if request["command"] == "save":
+            if datetime.date.today() > EXPIRATION_DATE:
+                server.respond_to_command(request, 403, {"error": "The EdiPro license has expired."})
+                return
+            try:
+                self.file_save()
+            except OSError as exc:
+                server.respond_to_command(request, 500, {"error": f"Unable to save model: {exc}"})
+                return
+            if not self.path:
+                server.respond_to_command(request, 400, {"error": "No save path was selected."})
+                return
+            server.respond_to_command(request, 200, {"status": "saved", "path": self.path})
+
+    def start_remote_command(self, command, xml=None):
+        if self.remote_client is None or self.remote_sync_busy:
+            return
+        worker = RemoteCommandWorker(
+            self.remote_client,
+            command,
+            self.remote_revision,
+            xml,
+        )
+        worker.completed.connect(self.on_remote_command_completed)
+        worker.finished.connect(self.on_remote_command_finished)
+        self.remote_command_worker = worker
+        self.remote_sync_busy = True
+        self.remote_command_xml = xml
+        self.disconnect_remote_action.setEnabled(False)
+        worker.start()
+
+    def on_remote_command_completed(self, command, result, error):
+        if not self.remote_mode:
+            return
+        if error is not None:
+            if isinstance(error, RemoteConflictError):
+                payload = error.payload
+                try:
+                    self.load_model_xml(payload["xml"], preserve_view=True)
+                    self.remote_revision = payload["revision"]
+                    self.remote_last_xml = payload["xml"]
+                    self.status_bar.showMessage("Remote model changed; local edits were discarded.", 8000)
+                except (KeyError, ET.ParseError, ValueError, TypeError, AttributeError) as exc:
+                    self._drop_remote_connection(f"invalid conflict response: {exc}")
+            elif isinstance(error, RemoteHTTPError):
+                if error.status_code == 401:
+                    self._drop_remote_connection(str(error))
+                else:
+                    self.status_bar.showMessage(f"Remote command failed: {error}", 8000)
             else:
-                self.status_bar.showMessage("MCP Server is already running")
+                self._drop_remote_connection(str(error))
+            return
+
+        if command == "poll":
+            self.remote_last_poll = time.monotonic()
+            if result["revision"] != self.remote_revision:
+                current_xml = self.serialize_model_xml()
+                if current_xml == self.remote_last_xml:
+                    try:
+                        self.load_model_xml(result["xml"], preserve_view=True)
+                    except (ET.ParseError, ValueError, TypeError, AttributeError) as exc:
+                        self._drop_remote_connection(f"invalid model from server: {exc}")
+                        return
+                    self.remote_revision = result["revision"]
+                    self.remote_last_xml = result["xml"]
+                    self.canvas.modified = False
+                    self.status_bar.showMessage("Updated from the master model.", 3000)
+            return
+
+        if command == "replace_model":
+            self.remote_revision = result["revision"]
+            authoritative_xml = result.get("xml", self.remote_command_xml)
+            current_xml = self.serialize_model_xml()
+            if current_xml == self.remote_command_xml and authoritative_xml != current_xml:
+                try:
+                    self.load_model_xml(authoritative_xml, preserve_view=True)
+                except (ET.ParseError, ValueError, TypeError, AttributeError) as exc:
+                    self._drop_remote_connection(f"invalid model response: {exc}")
+                    return
+            self.remote_last_xml = authoritative_xml
+            self.remote_last_poll = time.monotonic()
+            self.canvas.modified = self.serialize_model_xml() != authoritative_xml
+            self.status_bar.showMessage("Remote model synchronized.", 2000)
+        elif command == "save":
+            self.status_bar.showMessage("Remote model saved by the master.", 4000)
+
+    def on_remote_command_finished(self):
+        self.remote_command_worker = None
+        self.remote_sync_busy = False
+        self.remote_command_xml = None
+        self.disconnect_remote_action.setEnabled(self.remote_mode)
+        if self.remote_mode and self.remote_save_pending:
+            self.remote_save_pending = False
+            self.start_remote_command("save")
+
+    def serialize_model_xml(self):
+        def build(parent_element, node):
+            node_element = ET.SubElement(parent_element, node.n_type, {
+                "id": node.id,
+                "label": node.label or "",
+                "x": str(int(node.rect.x())),
+                "y": str(int(node.rect.y())),
+                "w": str(int(node.rect.width())),
+                "h": str(int(node.rect.height())),
+            })
+            ET.SubElement(node_element, "Description").text = node.description
+            for requirement_id in getattr(node, "linked_requirements", []):
+                ET.SubElement(node_element, "LinkedRequirement", {"id": str(requirement_id)})
+            for attribute in node.attributes:
+                ET.SubElement(node_element, "Attribute", {
+                    "name": attribute.name,
+                    "value": str(attribute.value),
+                })
+            if node.n_type == "Process":
+                ET.SubElement(node_element, "Action").text = node.action
+            elif node.n_type == "State":
+                ET.SubElement(node_element, "Action").text = node.action
+                node_element.set("initial", "1" if node.initial else "0")
+                node_element.set("init_action", node.init_action)
+                ET.SubElement(node_element, "InitAction").text = node.init_action
+            elif node.n_type == "Port":
+                node_element.set("direction", node.direction)
+                node_element.set("class", node.n_class)
+                node_element.set("value", str(node.value))
+            elif node.n_type == "Register":
+                node_element.set("class", node.n_class)
+                node_element.set("value", str(node.value))
+
+            for child in node.children:
+                build(node_element, child)
+            for transition in node.transitions:
+                transition_element = ET.SubElement(node_element, "Transition", {
+                    "start_id": transition.start_id,
+                    "end_id": transition.end_id,
+                    "label": transition.label or "",
+                    "x": str(int(transition.pivot_point.x())),
+                    "y": str(int(transition.pivot_point.y())),
+                })
+                ET.SubElement(transition_element, "Condition").text = transition.condition
+                ET.SubElement(transition_element, "Action").text = transition.action
+                ET.SubElement(transition_element, "Description").text = transition.description
+            for connection in node.connections:
+                ET.SubElement(node_element, "Connection", {
+                    "start_id": connection.start_id,
+                    "end_id": connection.end_id,
+                })
+            for link in node.links:
+                ET.SubElement(node_element, "Link", {
+                    "start_id": link.start_id,
+                    "end_id": link.end_id,
+                    "label": link.label or "",
+                })
+
+        root = ET.Element("EdiDiagram")
+        build(root, self.canvas.root_container)
+        xml_bytes = ET.tostring(root, encoding="utf-8")
+        pretty_bytes = minidom.parseString(xml_bytes).toprettyxml(
+            indent="  ",
+            encoding="utf-8",
+        )
+        return pretty_bytes.decode("utf-8")
+
+    def load_model_xml(self, xml_data, modified=False, reset_history=True, preserve_view=False):
+        if re.search(r"<!\s*(DOCTYPE|ENTITY)\b", xml_data, re.IGNORECASE):
+            raise ValueError("Invalid model format: DTD and entity declarations are not supported.")
+        xml_root = ET.fromstring(xml_data)
+        if xml_root.tag != "EdiDiagram":
+            raise ValueError("Invalid model format: expected an EdiDiagram root.")
+        root_node_xml = xml_root.find("Node")
+        if root_node_xml is None:
+            raise ValueError("Invalid model format: no root Node was found.")
+        elements = [(xml_root, 0)]
+        while elements:
+            element, depth = elements.pop()
+            if depth > 256:
+                raise ValueError("Invalid model format: diagram nesting exceeds 256 levels.")
+            elements.extend((child, depth + 1) for child in element)
+
+        view_node_id = (
+            self.canvas.current_parent.id
+            if preserve_view and self.canvas.current_parent is not None
+            else None
+        )
+        view_zoom = self.canvas.zoom
+        view_pan = QPointF(self.canvas.pan)
+        candidate = ec.Node(QRectF(10, 10, 100, 100), "System", None)
+        candidate.children = self.parse_recursive(root_node_xml, candidate)
+        current_root = self.canvas.root_container
+        candidate.parent = None
+        for child in candidate.children:
+            child.parent = current_root
+        for relation in candidate.iter_relations():
+            relation.parent = current_root
+        current_root.__dict__.update(candidate.__dict__)
+        current_root.parent = None
+        restored_parent = next(
+            (
+                node
+                for node in iter_diagram_nodes(current_root)
+                if node.id == view_node_id
+            ),
+            None,
+        ) if view_node_id is not None else None
+        self.canvas.current_parent = restored_parent or current_root
+        if reset_history:
+            self.canvas.undo_stack.clear()
+            self.canvas.redo_stack.clear()
+        self.canvas.clear_selections()
+        if restored_parent is not None:
+            self.canvas.pan = view_pan
+            self.canvas.zoom = view_zoom
         else:
-            if self.api_thread.isRunning():
-                self.api_thread.quit()
-                self.status_bar.showMessage("MCP Server stopped")
-            else:
-                self.status_bar.showMessage("MCP Server is not running")
+            self.canvas.pan = QPointF(0, 0)
+            self.canvas.zoom = 1.0
+        self.canvas.modified = modified
+        self.canvas.update_breadcrumb()
+        self.canvas.update()
+        self.populate_diagram_tree()
 
     def refresh_tree(self):
         self.tree_view.update()  # Ensure the tree view is updated after adding a new process
@@ -3526,6 +3936,9 @@ class MainWindow(QMainWindow):
         
     def file_new(self):
         """Resets the diagram to a blank state after user confirmation."""
+        if self.remote_mode:
+            self.status_bar.showMessage("Create a local diagram after disconnecting from the server.", 5000)
+            return
         # 1. Ask for confirmation 
         reply = QMessageBox.question(
             self, "New Diagram",
@@ -3537,6 +3950,7 @@ class MainWindow(QMainWindow):
         if reply == QMessageBox.StandardButton.Yes:
             # 2. Reset the file path [cite: 172]
             self.path = "" 
+            self.update_window_title()
             # 3. Call the existing init to reset the root container and lists 
             self.canvas.init()
             self.canvas.root_container.attributes.append(ec.Attribute("Coder","EdiCoder.py"))
@@ -3552,11 +3966,27 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage("New diagram created.", 3000)
 
     def file_save_as(self):
-        self.path, _ = QFileDialog.getSaveFileName(self, "Save Diagram", "", "XML Edi Pro File (*.xdi)")
-        if self.path:
+        if self.remote_mode:
+            self.status_bar.showMessage("The master controls the remote model's save location.", 5000)
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Save Diagram", "", "XML Edi Pro File (*.xdi)")
+        if path:
+            self.path = path
             self.file_save()
         
     def file_save(self):
+        if self.remote_mode:
+            if self.remote_sync_busy:
+                self.remote_save_pending = True
+                self.status_bar.showMessage("Save queued until synchronization completes.", 4000)
+            else:
+                current_xml = self.serialize_model_xml()
+                if current_xml != self.remote_last_xml:
+                    self.remote_save_pending = True
+                    self.start_remote_command("replace_model", current_xml)
+                else:
+                    self.start_remote_command("save")
+            return
         
         if datetime.date.today() > EXPIRATION_DATE:
             #sorry, but license is expired
@@ -3567,90 +3997,17 @@ class MainWindow(QMainWindow):
             self.file_save_as()
             return
         
-        def build(el, node):
-            # Create the element tag (Process, State, etc.)
-            n_el = ET.SubElement(el, node.n_type, {
-                "id": node.id, "label": node.label,
-                "x": str(int(node.rect.x())), "y": str(int(node.rect.y())),
-                "w": str(int(node.rect.width())), "h": str(int(node.rect.height()))
-            })
-            description_el = ET.SubElement(n_el, "Description")
-            description_el.text = node.description # Element text preserves newlines better than attributes
-
-            for requirement_id in getattr(node, "linked_requirements", []):
-                ET.SubElement(n_el, "LinkedRequirement", {"id": str(requirement_id)})
-            
-            # --- SAVE ATTRIBUTES ---
-            for attr in node.attributes:
-                ET.SubElement(n_el, "Attribute", {
-                    "name": attr.name,
-                    "value": str(attr.value)
-                })
-                
-            if node.n_type == "Process":
-                action_el = ET.SubElement(n_el, "Action")
-                action_el.text = node.action # Element text preserves newlines better than attributes
-            elif node.n_type == "State":
-                #n_el.set("action", node.action)
-                action_el = ET.SubElement(n_el, "Action")
-                action_el.text = node.action # Element text preserves newlines better than attributes
-                n_el.set("initial", "1" if node.initial else "0")
-                n_el.set("init_action", node.init_action)
-                init_action_el = ET.SubElement(n_el, "InitAction")
-                init_action_el.text = node.init_action # Element text preserves newlines better than attributes
-            elif node.n_type == "Port":
-                n_el.set("direction", node.direction)
-                n_el.set("class", node.n_class)
-                n_el.set("value", str(node.value))
-            elif node.n_type in {"Register", "Port"}:               
-                n_el.set("class", node.n_class)
-                n_el.set("value", str(node.value))
-
-            for n in node.children:
-                build(n_el, n)
-                
-            # SAVE LOCAL TRANSITIONS
-            for tr in node.transitions:
-                transition_el = ET.SubElement(n_el, "Transition", {
-                    "start_id": tr.start_id, "end_id": tr.end_id,
-                    "label": tr.label,
-                    "x": str(int(tr.pivot_point.x())),
-                    "y": str(int(tr.pivot_point.y()))
-                })
-                condition_el = ET.SubElement(transition_el, "Condition")
-                condition_el.text = tr.condition
-                action_el = ET.SubElement(transition_el, "Action")
-                action_el.text = tr.action
-                description_el = ET.SubElement(transition_el, "Description")
-                description_el.text = tr.description
-
-            # SAVE LOCAL CONNECTIONS
-            for con in node.connections:
-                ET.SubElement(n_el, "Connection", {
-                    "start_id": con.start_id, "end_id": con.end_id
-                })
-
-            # SAVE LOCAL LINKS
-            for lnk in node.links:
-                ET.SubElement(n_el, "Link", {
-                    "start_id": lnk.start_id, "end_id": lnk.end_id, "label": lnk.label
-                })
-
-        #start building from root nodes
-        root = ET.Element("EdiDiagram")
-        build(root, self.canvas.root_container)
-
         # keep current file and rename as .bak
         if os.path.exists(self.path):
             shutil.copy(self.path, self.path + ".backup")
 
         # save the new diagram
-        xml_bytes = ET.tostring(root, encoding="utf-8")
-        pretty_bytes = minidom.parseString(xml_bytes).toprettyxml(indent="  ", encoding="utf-8")
+        pretty_bytes = self.serialize_model_xml().encode("utf-8")
         with open(self.path, "wb") as f:
             f.write(pretty_bytes)
         self.status_bar.showMessage(f"Diagram saved to {self.path}", 3000)
         self.canvas.modified = False
+        self.update_window_title()
 
     def parse_recursive(self, el, p=None):
         # PARSE CURRENT NODE
@@ -3770,40 +4127,36 @@ class MainWindow(QMainWindow):
         return nodes
 
     def file_open(self, path=None):
+        if self.remote_mode:
+            self.status_bar.showMessage("Disconnect from the server before opening a local model.", 5000)
+            return
         # Si el 'path' és un booleà (enviat pel signal del QAction), el ignorem
         if isinstance(path, bool): path = None
         
         if path:
-            self.path = path
+            selected_path = path
         else:
-            self.path, _ = QFileDialog.getOpenFileName(self, "Load Diagram", "", "XML EdiPro File (*.xdi)")
+            selected_path, _ = QFileDialog.getOpenFileName(self, "Load Diagram", "", "XML EdiPro File (*.xdi)")
 
-        if not self.path: return
+        if not selected_path: return
         
         try:
-            tree = ET.parse(self.path)
-            # The root in XML is <EdiDiagram>, but your structure 
-            # starts inside a root_container <Node n_type="Node" label="Root">
-            xml_root = tree.getroot()
-            root_node_xml = xml_root.find("Node") # Find the root container
-            
-            if root_node_xml is None:
-                raise ValueError("Invalid file format: Could not find root Node.")
-
-            # Clear current state
-            self.canvas.init()
-
-            # Assign children to the canvas root container
-            self.canvas.root_container.children = self.parse_recursive(root_node_xml, self.canvas.root_container)
-            # Ensure the view is set to the root level
-            self.canvas.current_parent = self.canvas.root_container
-            
+            with open(selected_path, encoding="utf-8") as model_file:
+                self.load_model_xml(model_file.read())
+            self.path = selected_path
+            self.update_window_title()
             self.status_bar.showMessage(f"File {self.path} loaded successfully", 3000)
-            self.canvas.update()
-            self.populate_diagram_tree()
 
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Could not load XML: {e}")
+
+    def update_window_title(self):
+        title = f"EdiPro {VERSION} Diagram Editor"
+        if self.remote_mode and self.remote_client is not None:
+            title += f" - {urlparse(self.remote_client.server_url).netloc}"
+        elif self.path:
+            title += f" - {os.path.basename(self.path)}"
+        self.setWindowTitle(title)
             
     def populate_libraries(self):
         """Finds available XDI libraries and loads the first one by default."""
@@ -3906,10 +4259,30 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         """Overrides the default close event to check for unsaved changes."""
 
+        if (
+            self.remote_connect_worker is not None
+            and self.remote_connect_worker.isRunning()
+        ) or (
+            self.remote_command_worker is not None
+            and self.remote_command_worker.isRunning()
+        ):
+            self.status_bar.showMessage("Wait for the remote operation to finish before closing.", 5000)
+            event.ignore()
+            return
+
         self.prefs.set_recent(self.path)
         self.prefs.save()
 
+        if self.remote_mode:
+            self.disconnect_from_server()
+            if self.remote_server is not None:
+                self.stop_hosting_remote_session()
+            event.accept()
+            return
+
         if self.canvas.modified == False:
+            if self.remote_server is not None:
+                self.stop_hosting_remote_session()
             event.accept()  # Close without saving
             return
         
@@ -3923,8 +4296,12 @@ class MainWindow(QMainWindow):
 
         if reply == QMessageBox.StandardButton.Save:
             self.file_save()
+            if self.remote_server is not None:
+                self.stop_hosting_remote_session()
             event.accept()  # Close the window
         elif reply == QMessageBox.StandardButton.Discard:
+            if self.remote_server is not None:
+                self.stop_hosting_remote_session()
             event.accept()  # Close without saving
         else:
             event.ignore()  # Keep the window open

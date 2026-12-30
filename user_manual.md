@@ -148,6 +148,44 @@ Toggle **View → Compact State Machines** to hide action text in states and
 transitions while keeping the actions saved and available in their Properties
 dialogs.
 
+## Remote sessions and CLI
+
+The master opens a local diagram and chooses **File → Host Remote Session**.
+The server listens over HTTP without additional transport setup. Each client requests
+access, and the master approves or denies it in the GUI. An approved client
+receives a session token and can then read or update the model without further
+prompts. Stopping the server revokes all connected sessions.
+
+To connect the EdiPro GUI as a slave, choose **File → Connect to Server** and
+enter the HTTP address and client name. The GUI loads the master's complete
+`.xdi` model. Diagram changes are sent to the master automatically; **Save**
+asks the master to save to its local file. The slave cannot open or save a
+local model while connected. Disconnecting clears the remote model from the
+slave.
+
+The same protocol is available to an AI or other command-line client:
+
+```sh
+python edipro_cli.py connect http://edipro-host:8080 --name "AI client"
+python edipro_cli.py get-model
+python edipro_cli.py apply-model < updated-model.xdi
+python edipro_cli.py save
+python edipro_cli.py disconnect
+```
+
+`get-model` prints JSON containing the XML and its revision. `apply-model`
+submits a complete `.xdi` document read from standard input. The master rejects
+an update if the model changed since the client's revision, preventing stale
+overwrites; successful updates return the master's resulting XML and revision.
+The CLI session token is stored in
+`~/.edipro_remote_session.json` with owner-only permissions on POSIX systems;
+on Windows it is stored in the current user's home directory. The CLI has no
+local model cache and cannot read or modify a disconnected model.
+
+Remote traffic uses plain HTTP. Session tokens, commands, and diagram data are
+not encrypted in transit; use a trusted network or VPN and do not expose the
+server directly to the public internet.
+
 ## Calc
 Calc is activated with the menú option View → Show Calc (Ctrl+A)
 
